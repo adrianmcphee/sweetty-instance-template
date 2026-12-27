@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Exercise the published binary inside each real systemd sandbox. This test
+# creates a service account and runtime units on a disposable hosted VM only.
+set -euo pipefail
+[[ "${RUNNER_ENVIRONMENT:-}" == github-hosted && ! -e /opt/sweetty ]] || exit 1
+tag="$(sed -n 's/^ *RELEASE_TAG="\(v[0-9.]*\)"$/\1/p' cloud-init/user-data.yaml)"
+[[ "${tag}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+asset="sweetty_${tag#v}_linux_amd64.tar.gz"
+base="https://github.com/adrianmcphee/sweetty/releases/download/${tag}"
+work="$(mktemp -d)"
+for file in "${asset}" checksums.txt; do
+	curl -fsSL --retry 3 "${base}/${file}" -o "${work}/${file}"
+done
+awk -v name="${asset}" '$2 == name {found=1} END {exit !found}' deploy/pins.sha256
+deploy/verify-asset.sh "${work}/${asset}" "${work}/checksums.txt"
+tar -xzf "${work}/${asset}" -C "${work}" --no-same-owner --no-same-permissions ./sweetty
+SWEETTY_PROFILE=full TOPOLOGY=haproxy provision/render-surface.sh config > "${work}/config.json"
+sudo useradd --system --user-group --shell /usr/sbin/nologin sweetty
+sudo install -d -m 0751 -g sweetty /opt/sweetty
+sudo install -m 0640 -g sweetty "${work}/config.json" /opt/sweetty/config.json
+sudo install -m 0640 -o sweetty -g sweetty /dev/null /opt/sweetty/sweetty.log
+sudo install -d -m 0700 -o sweetty -g sweetty /opt/sweetty/{state,recordings}
+
+for slot in blue green; do
+	unit="sweetty-${slot}.service"
+	sudo install -m 0750 -g sweetty "${work}/sweetty" "/opt/sweetty/sweetty-${slot}"
+	# Replace host networking and its dependencies with an isolated loopback.
+	# Wait for exec before entering the namespace and fail on the first crash.
+	sed -e '/^After=/d; /^Wants=/d; /^Requires=/d; s/^Type=simple$/Type=exec/' \
+		-e 's/^Restart=on-failure$/Restart=no\nPrivateNetwork=yes/' \
+		"provision/systemd/${unit}" > "${work}/${unit}"
+	grep -qxF 'PrivateNetwork=yes' "${work}/${unit}"
+	sudo install -m 0644 "${work}/${unit}" "/run/systemd/system/${unit}"
+	sudo systemctl daemon-reload
+	trap 'sudo journalctl -u "${unit}" --no-pager; sudo systemctl stop "${unit}"' EXIT
+	sudo systemctl start "${unit}"
+	pid="$(systemctl show -p MainPID --value "${unit}")"
+	[[ "${pid}" -gt 1 ]]
+	sudo nsenter --target "${pid}" --net curl --noproxy '*' -fsS --retry 12 \
+		--retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:8888/dashboard/overview |
+		jq -e --arg tag "${tag}" --slurpfile config "${work}/config.json" '
+			.version == $tag and (.surface | length) == ($config[0].listeners | length)
+			and all(.surface[]; .listening == true)'
+	systemctl is-active --quiet "${unit}"
+	sudo systemctl stop "${unit}"
+	trap - EXIT
+done
