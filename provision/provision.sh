@@ -357,9 +357,20 @@ systemctl enable --now nftables
 # enable --now is a no-op on an already active unit. Load the checked file on reruns too.
 nft -f /etc/nftables.conf
 nft list table inet sweetty >/dev/null
-timeout 20 getent ahostsv4 github.com >/dev/null ||
-	{ echo "release host lookup failed after firewall activation; check DNS_RESOLVERS" >&2; exit 1; }
 echo "nftables active"
+
+# Move SSH immediately after enforcing the operator allowlist. A later
+# package, resolver or edge failure must leave the deploy key usable.
+log "Restart sshd"
+# Ubuntu can hold port 22 in ssh.socket independently of sshd. Reload the
+# port generator and move that socket too before starting HAProxy.
+systemctl daemon-reload
+if systemctl is-active --quiet ssh.socket; then
+	systemctl restart ssh.socket
+fi
+systemctl restart ssh.service
+ss -H -ltn "sport = :${ADMIN_SSH_PORT}" | grep -q . ||
+	{ echo "admin SSH did not bind the selected port" >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
 log "Sysctl hardening"
@@ -434,18 +445,6 @@ chattr +a "${INSTALL_DIR}/sweetty.log" 2>/dev/null \
 	|| echo "could not set +a (unsupported filesystem?); ship logs off-host regardless"
 
 # ---------------------------------------------------------------------------
-log "Restart sshd"
-# Ubuntu can hold port 22 in ssh.socket independently of sshd. Reload the
-# port generator and move that socket too before starting HAProxy.
-systemctl daemon-reload
-if systemctl is-active --quiet ssh.socket; then
-	systemctl restart ssh.socket
-fi
-systemctl restart ssh.service
-ss -H -ltn "sport = :${ADMIN_SSH_PORT}" | grep -q . ||
-	{ echo "admin SSH did not bind the selected port" >&2; exit 1; }
-
-# ---------------------------------------------------------------------------
 # Start the edge now that sshd has vacated port 22, so HAProxy binds :22 and the
 # other public ports cleanly. Deferred to here (rather than the HAProxy step
 # above) precisely so its all-or-nothing bind cannot fail against the sshd that
@@ -494,6 +493,18 @@ If ${host_addr} is a private/NAT address, substitute this host's public IP.
 EOF
 chmod 600 "${access_file}"
 
-printf '\n=== Provisioning complete ===\n\n'
+printf '\n=== Management access ===\n\n'
 cat "${access_file}"
 printf '\nSaved to %s (readable from the provider serial console).\n' "${access_file}"
+
+# Verify as the account that will fetch the release. Give the resolver a
+# bounded settling interval, keeping management available on failure.
+for attempt in 1 2 3 4; do
+	if timeout 6 runuser -u "${DEPLOY_USER}" -- getent ahostsv4 github.com >/dev/null; then
+		exit 0
+	fi
+	echo "Release host lookup failed (attempt ${attempt}/4)" >&2
+	if [[ "${attempt}" -lt 4 ]]; then sleep 2; fi
+done
+echo "Check DNS_RESOLVERS and provider DNS rules. SSH remains on port ${ADMIN_SSH_PORT}." >&2
+exit 1
