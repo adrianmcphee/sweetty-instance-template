@@ -18,6 +18,11 @@ auditd) [[ "${FAULT:-}" != audit ]];;
 *) exit 0;;
 esac
 STUB
+cat >"${tmp}/sudo" <<'STUB'
+#!/usr/bin/env bash
+[[ "$*" == "-n /usr/local/sbin/sweetty-check-guards" && "${FAULT:-}" != guards ]]
+STUB
+chmod +x "${tmp}/sudo"
 cat >"${tmp}/ss" <<'STUB'
 #!/usr/bin/env bash
 port="${3##*:}"
@@ -35,7 +40,7 @@ STUB
 chmod +x "${tmp}/systemctl" "${tmp}/ss" "${tmp}/curl"
 export PATH="${tmp}:${PATH}"
 scripts/verify-instance.sh >/dev/null
-for fault in standby watcher audit 8888 19000 10022 10080; do
+for fault in standby watcher audit guards 8888 19000 10022 10080; do
 	if FAULT="${fault}" scripts/verify-instance.sh >/dev/null 2>&1; then
 		echo "unexpected success with fault ${fault}" >&2
 		exit 1

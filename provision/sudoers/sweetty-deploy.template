@@ -44,3 +44,6 @@ __DEPLOY_USER__ ALL=(root) NOPASSWD: /usr/bin/install -o root -g sweetty -m 0750
 __DEPLOY_USER__ ALL=(root) NOPASSWD: /usr/bin/install -o root -g sweetty -m 0750 /opt/sweetty/deploy/staging/sweetty /opt/sweetty/sweetty-green
 __DEPLOY_USER__ ALL=(root) NOPASSWD: /usr/sbin/setcap cap_net_bind_service=+ep /opt/sweetty/sweetty-blue
 __DEPLOY_USER__ ALL=(root) NOPASSWD: /usr/sbin/setcap cap_net_bind_service=+ep /opt/sweetty/sweetty-green
+
+# No arguments. Compare active kernel state against the root-owned baseline.
+__DEPLOY_USER__ ALL=(root) NOPASSWD: /usr/local/sbin/sweetty-check-guards ""

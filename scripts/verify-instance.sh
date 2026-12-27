@@ -30,6 +30,8 @@ done
 for unit in "${boot[@]}"; do
 	systemctl is-enabled --quiet "${unit}" || { echo "disabled at boot: ${unit}" >&2; exit 1; }
 done
+sudo -n /usr/local/sbin/sweetty-check-guards ||
+	{ echo "Active firewall and audit verification failed" >&2; exit 1; }
 bound() {
 	ss -H -ltn "sport = :$1" | grep -q . || { echo "missing listener on $1" >&2; exit 1; }
 }

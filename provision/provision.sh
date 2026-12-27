@@ -275,6 +275,7 @@ fi
 
 # ---------------------------------------------------------------------------
 log "Deploy sudoers"
+install -o root -g root -m 0755 "${SCRIPT_DIR}/check-guards.sh" /usr/local/sbin/sweetty-check-guards
 SUDOERS_RENDERED="$(mktemp)"
 sed "s/__DEPLOY_USER__/${DEPLOY_USER}/g" "${SCRIPT_DIR}/sudoers/sweetty-deploy.template" > "${SUDOERS_RENDERED}"
 if visudo -c -f "${SUDOERS_RENDERED}" >/dev/null; then
@@ -352,7 +353,13 @@ nft -c -f /etc/nftables.d/sweetty.nft
 systemctl enable --now nftables
 # enable --now is a no-op on an already active unit. Load the checked file on reruns too.
 nft -f /etc/nftables.conf
-nft list table inet sweetty >/dev/null
+# Save the kernel representation immediately after loading the validated file.
+# Exclude changing counters and dynamic flood-tracking set members.
+install -d -o root -g root -m 0700 /etc/sweetty
+baseline="$(mktemp /etc/sweetty/active-firewall.XXXXXXXX)"
+LC_ALL=C nft --numeric --stateless --terse list table inet sweetty >"${baseline}"
+test -s "${baseline}"
+mv -f "${baseline}" /etc/sweetty/active-firewall
 echo "nftables active"
 
 # Move SSH immediately after enforcing the operator allowlist. A later
