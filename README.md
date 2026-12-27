@@ -30,8 +30,8 @@ commands are below.
 
 The honeypot ports face the world behind an HAProxy edge; the management plane has
 no public footprint. The operator reaches the console only by tunnelling the real
-SSH (on a randomized, operator-only port), and the box's sole outbound traffic is
-shipping its log. [`ARCHITECTURE.md`](./ARCHITECTURE.md) breaks down each piece.
+SSH (on a randomized, operator-only port), and nftables limits host egress to infrastructure,
+release downloads and optional log shipping. [`ARCHITECTURE.md`](./ARCHITECTURE.md) breaks down each piece.
 
 ```mermaid
 flowchart TB
@@ -86,6 +86,12 @@ walkthrough is below.
   other keys are refused. You keep the private key; only the public key goes on the
   box, for the `deploy` user, the sole login provisioning creates.
 
+Keep the provider console available until you have tested a second login.
+Use only trusted instance files. Provisioning sources them as shell scripts
+with root privileges. Leave `LOG_ENDPOINT` empty for local storage or configure
+a real collector with authenticated TLS. Keep captures private and monitor disk
+space. The recording limits do not rotate the append-only event log.
+
 Then pick one path. Both end at the same hardened, running honeypot.
 
 ### Path A: cloud-init (hands-off, best for a brand-new VM)
@@ -96,19 +102,19 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.26`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.27`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
    provisioning.
-2. Edit `cloud-init/user-data.yaml`: copy those env values into its
-   `sweetty.instance.env` block, paste your deploy **public** key into the
-   `deploy.pub` block, and leave `PROVISION_REF` at the default release tag (or pin
-   your own reviewed tag). Set `PROVISION_SHA` to that tag's commit
-   (`git rev-parse v0.2.0^{commit}`). Pin a tag rather than a moving branch: a tag
-   names one reviewed commit and never moves, whereas a branch tip drifts under the
-   pin and would power a re-provisioned box off until you re-review and bump the SHA.
-3. Create the VM and paste that `user-data.yaml` into the provider's **Cloud-Init /
+2. Copy `cloud-init/user-data.yaml` to the ignored `cloud-init/user-data.local.yaml`.
+   Put those settings in the copy, paste exactly one OpenSSH **public** key into
+   `deploy.pub`, and set `PROVISION_SHA` to the full 40-character commit of a
+   reviewed, published template containing `provision/preflight.sh`. Check with
+   `git rev-parse HEAD` and `git show HEAD:provision/preflight.sh`. Uncommitted
+   changes are absent from this pin. First boot checks the fetched commit before
+   running bootstrap. Use the provider console to read `/root/sweetty-access.txt`.
+3. Create the VM and paste that `user-data.local.yaml` into the provider's **Cloud-Init /
    User-Data** field. **That field is easy to leave blank, and if you do, nothing
    provisions**: the box comes up as plain Ubuntu. Wait ~3-5 minutes.
 4. **Reboot and verify** (below).
@@ -121,12 +127,16 @@ One script over root SSH does everything. This is what `AGENTS.md` automates.
 2. Copy the repo, your env, and your deploy **public** key onto the host:
 
    ```bash
-   rsync -a --exclude='.git' ./ root@HOST:/root/sweetty-instance-template/
+   DEPLOY_PUBKEY="$PWD/deploy.pub" provision/preflight.sh
+   ssh root@HOST 'mkdir -p -m 700 /root/sweetty-instance-template'
+   rsync -a bootstrap.sh Makefile deploy provision scripts ids logging root@HOST:/root/sweetty-instance-template/
    scp sweetty.instance.env root@HOST:/root/sweetty-instance-template/
    scp deploy.pub          root@HOST:/root/deploy.pub
    ```
 
-3. Run the bootstrap as root. It provisions, installs the deploy key, deploys the
+3. Confirm the printed fingerprint matches the key you will use. Run bootstrap
+   as root from the operator network. It checks the current SSH source against
+   the allowlist, installs the deploy key before SSH cutover, deploys the
    pinned release, and verifies the honeypot is actually serving before it returns:
 
    ```bash
@@ -142,26 +152,21 @@ One script over root SSH does everything. This is what `AGENTS.md` automates.
 
 ### Reboot and verify (do this every time)
 
-A honeypot must survive reboots unattended, and a reboot is the cheapest proof
-provisioning is sound:
+First confirm access as `deploy` on the port in the bootstrap output. Keep
+the original session open until this works. Use the same check after reboot.
 
 ```bash
+ssh -p ADMIN_SSH_PORT deploy@HOST 'cd sweetty-instance-template && make verify'
 ssh -p ADMIN_SSH_PORT deploy@HOST 'sudo systemctl reboot'
-sleep 60
-ssh -p ADMIN_SSH_PORT deploy@HOST \
-  'cd sweetty-instance-template && \
-   set -a; . ./sweetty.instance.env; set +a; \
-   systemctl is-active "sweetty-$(cat /opt/sweetty/.active-slot)".service nftables haproxy; \
-   for p in $(provision/render-surface.sh backend-ports); do ss -tln | grep -q ":$p " && echo "$p ok" || echo "$p MISSING"; done'
+# Wait for the host to come back, then reconnect.
+ssh -p ADMIN_SSH_PORT deploy@HOST 'cd sweetty-instance-template && make verify'
 ```
 
-Expect the honeypot slot active, `nftables` active, and every honeypot backend
-serving. The loop checks the loopback backends SweeTTY actually listens on, not
-the public edge ports (HAProxy binds those even when the backend behind them is
-dead), so a service the pinned release cannot run shows up here as `MISSING`.
-If a reboot does not come back cleanly, that is a provisioning defect, not a
-one-off (the egress firewall must allow the link-local range so cloud-init can
-reach the instance metadata service on boot).
+Verification checks SSH, the active slot and its boot setting, nftables, all
+expected public sockets and the sensor's own listener results. It also checks
+HTTP through the edge and, when enabled, HAProxy, its stats and the flood
+watcher. Use `make verify EXPECTED_TAG=vX.Y.Z` to require a specific version.
+A failed check needs investigation before handing over the sensor.
 
 ### Reach it afterward
 
@@ -202,7 +207,7 @@ tracked.
 
 ## What you get
 
-- A fresh-host provisioning flow: cloud-init plus an idempotent `provision.sh`
+- A fresh-host provisioning flow with cloud-init plus an idempotent `provision.sh`
   (and an optional Terraform example) that create the unprivileged `sweetty`
   user, lay out `/opt/sweetty`, install the systemd slot units, and harden the
   box.
@@ -215,7 +220,8 @@ tracked.
   management to one operator address, and denies the honeypot any egress.
 - Intrusion-detection tripwires (auditd, optional osquery) tuned to alarm only on
   events the honeypot is contractually unable to produce.
-- Off-host, append-only log shipping.
+- Optional off-host log shipping over TLS. The local log uses the append-only
+  attribute where the filesystem supports it.
 - A HAProxy edge (the default topology) for real-source-IP preservation and gentle flood limiting.
 - A pinned, checksum-verified blue/green deploy built on
   [slotdeploy](https://github.com/adrianmcphee/slotdeploy).
@@ -235,12 +241,13 @@ hostile**, and every control here is built for the world where the deception
 boundary has somehow been crossed:
 
 - The service runs as an unprivileged user with no shell, under systemd
-  hardening that makes the filesystem read-only except its log directory,
+  hardening that makes the filesystem read-only except its event log,
+  persona state and recordings,
   hides the real `/proc`, strips capabilities to the single one it needs to bind
   low ports, and filters its system calls.
-- The firewall denies the `sweetty` user all outbound traffic and logs any
-  attempt, because a honeypot that calls out is either compromised or being used
-  as a relay against someone else.
+- The firewall blocks new outbound connections from `sweetty` and logs attempts.
+  Only the HAProxy topology permits a new loopback connection to the read-only
+  stats page at `127.0.0.1:19000`. Established replies remain available.
 - The tripwires alarm on the three things the honeypot can never legitimately do:
   spawn a child, open an outbound connection, or write outside its log. There is
   no benign version of these events on this host, so the alarms are near
@@ -271,7 +278,7 @@ sweetty-instance-template/
 │   ├── osquery/                   Optional pack and config
 │   └── README.md                  Why these are zero-false-positive alarms
 ├── logging/
-│   ├── rsyslog/60-sweetty.conf    Off-host shipping (default)
+│   ├── rsyslog/60-sweetty.conf    Off-host shipping (optional)
 │   ├── vector.toml                Off-host shipping (JSON-native alternative)
 │   └── README.md                  Append-only rotation caveat
 ├── haproxy/
@@ -295,27 +302,12 @@ sweetty-instance-template/
    admin SSH is firewalled to it alone, so a wrong value locks you out and the box
    has to be rebuilt. The renderer refuses an all-internet wildcard, so you cannot
    accidentally open management to the world.
-3. Run provisioning. cloud-init does this at first boot; to run it by hand:
-
-   ```bash
-   sudo INSTANCE_ENV=sweetty.instance.env provision/provision.sh
-   ```
-
-   It creates the `sweetty` and `deploy` users, lays out `/opt/sweetty`, installs
-   the two slot units, moves real SSH off port 22 (so the honeypot can bind 22),
-   loads the nftables firewall and sysctl hardening, installs the auditd
-   tripwires and optional osquery pack, wires up off-host log shipping, and makes
-   `sweetty.log` append-only. It is idempotent; run it again any time.
-
-   When cloud-init runs it at first boot, it first fetches this provisioning code
-   and verifies it against a pinned commit before running any of it as root, since
-   the whole perimeter comes from here. `PROVISION_REF` defaults to an immutable
-   release tag: a tag names one reviewed commit and never moves, so the pin holds,
-   whereas a moving branch would drift its tip under the pin. Set `PROVISION_SHA` to
-   that tag's commit (`git rev-parse <tag>^{commit}`); on a mismatch the box powers
-   itself off instead of provisioning from an unknown tree.
-4. Add the deploy public key to the `deploy` user, then deploy a release. The
-   host has no binary until you do, on purpose.
+3. Follow Path A or B above. Both call `bootstrap.sh`. Its first step checks
+   the release pins, public key, management settings and port collisions.
+   Provisioning records the resolved profile and admin port and configures
+   Ubuntu's active systemd resolver to use the firewall's DNS destinations.
+4. Bootstrap installs the first verified release as the deploy user and checks
+   the live surface. Complete the separate SSH and reboot checks above.
 
 `SWEETTY_PROFILE` selects the public deception surface. `random` is recommended
 for a fleet: provisioning resolves it once and appends the concrete profile to
@@ -395,7 +387,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.26
+deploy/deploy.sh v0.3.27
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the

@@ -15,8 +15,11 @@ deploy/deploy.sh v0.3.0
 2. **Pull.** `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` are fetched
    from the product repo's GitHub Releases for that tag (via `gh` when present,
    so private repos and auth just work, otherwise via `curl`).
-3. **Verify.** The artifact is checked against `checksums.txt` with
-   `sha256sum -c`. Nothing is installed until the checksum matches.
+3. **Verify.** The archive must match exactly one entry in `checksums.txt`. For the
+   bundled sensor and slotdeploy versions, the checksum must also match the
+   reviewed copy in `deploy/pins.sha256`. Add both Linux architectures to this
+   file when updating the template. Other explicit deploy tags use the release
+   manifest alone.
 4. **Stage and install.** The verified binary is installed into the inactive
    slot (`/opt/sweetty/sweetty-blue` or `-green`) and the low-port capability is
    re-granted.
@@ -59,7 +62,16 @@ Prints the active slot and the release recorded for it.
 
 ## CI
 
-`.github/workflows/deploy.yml` runs this on demand. It builds slotdeploy from a
-pinned ref, ships it to the host, and runs `deploy.sh <tag>` over SSH as the
-deploy user. The tag is a required workflow input, so there is no implicit
-`latest` path in automation either.
+An instance repository can run `.github/workflows/deploy.yml` manually with an
+explicit `vX.Y.Z` release. It uses the host's installed slotdeploy and the deploy
+user's `sweetty-instance-template` directory. It checks the running version and
+listener status after cutover. The template repository skips the deploy job.
+
+Set `DEPLOY_USER`, `DEPLOY_HOST` and `ADMIN_SSH_PORT` as production environment
+variables. Set `INSTANCE_DIR` only if the checkout location differs. Store the
+private key in `SSH_KEY` and the verified OpenSSH known_hosts entry for
+`[host]:port` in `SSH_KNOWN_HOSTS` as production environment secrets. Confirm
+the management key fingerprint through the provider console. Use this workflow
+only from a runner already inside the operator allowlist. For a public hosted
+runner outside that network, use the on-host deploy command instead. Keep the
+SSH allowlist intact.

@@ -1,5 +1,6 @@
 # Instance-specific operator config (copy the .example, fill it in locally)
 sweetty.instance.env
+cloud-init/user-data.local.yaml
 
 # Secrets, keys, certificates
 *.pem

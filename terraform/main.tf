@@ -6,8 +6,7 @@
 #
 # It provisions a single DigitalOcean droplet and hands it the cloud-init file,
 # which creates the users, lays out /opt/sweetty, loads the firewall, and so on.
-# Edit cloud-init/user-data.yaml (operator IP, release tag, log endpoint) before
-# applying; that file is the single source of truth for the host config.
+# Fill in cloud-init/user-data.local.yaml before applying.
 #
 # A cloud firewall is attached as the volumetric front line (the honeypot ports
 # open to the world, management restricted to the operator), which is where
@@ -27,13 +26,33 @@ provider "digitalocean" {
   token = var.do_token
 }
 
+locals {
+  # Cloud-init and the provider firewall share the same management values.
+  config_file = "${path.module}/../cloud-init/user-data.local.yaml"
+  user_data = replace(replace(
+    file(fileexists(local.config_file) ? local.config_file : "${path.module}/../cloud-init/user-data.yaml"),
+    "/(?m)^      OPERATOR_IP=.*$/", "      OPERATOR_IP=\"${var.operator_cidr}\""),
+    "/(?m)^      ADMIN_SSH_PORT=.*$/", "      ADMIN_SSH_PORT=\"${var.admin_ssh_port}\""
+  )
+  portal_port = regex("(?m)^      PORTAL_PORT=\"([0-9]+)\"$", local.user_data)[0]
+  # The host firewall selects the active subset once the random profile resolves.
+  service_ports = ["21", "22", "23", "80", "443", "2323", "2375", "3306", "5555", "6379", "8080"]
+}
+
 resource "digitalocean_droplet" "sweetty" {
   name      = var.hostname
   region    = var.region
   size      = var.droplet_size
   image     = "ubuntu-24-04-x64"
   ssh_keys  = var.ssh_key_fingerprints
-  user_data = file("${path.module}/../cloud-init/user-data.yaml")
+  user_data = local.user_data
+
+  lifecycle {
+    precondition {
+      condition     = !contains(local.service_ports, var.admin_ssh_port) && !strcontains(local.user_data, "REPLACE_WITH_")
+      error_message = "Supply the reviewed provisioning commit and deploy public key, and keep SSH separate from service ports."
+    }
+  }
 
   # A honeypot is a box you are prepared to lose. Keep it isolated and tagged so
   # it never gets mistaken for something that serves real traffic.
@@ -46,7 +65,7 @@ resource "digitalocean_firewall" "sweetty" {
 
   # The attack surface: open to the world. This is the product.
   dynamic "inbound_rule" {
-    for_each = ["21", "22", "23", "80", "443", "2323", "8080"]
+    for_each = local.service_ports
     content {
       protocol         = "tcp"
       port_range       = inbound_rule.value
@@ -54,18 +73,19 @@ resource "digitalocean_firewall" "sweetty" {
     }
   }
 
-  # Management: real SSH and the portal, reachable only from the operator.
+  # Management: real SSH, reachable only from the operator.
   inbound_rule {
     protocol         = "tcp"
     port_range       = var.admin_ssh_port
     source_addresses = [var.operator_cidr]
   }
-  inbound_rule {
-    protocol         = "tcp"
-    port_range       = "8443"
-    source_addresses = [var.operator_cidr]
+  # First boot needs package mirrors. The host rules deny cleartext
+  # egress after provisioning.
+  outbound_rule {
+    protocol              = "tcp"
+    port_range            = "80"
+    destination_addresses = ["0.0.0.0/0", "::/0"]
   }
-
   # Egress is intentionally narrow. The host needs DNS, the release pull (443),
   # and the log endpoint; the honeypot user itself gets nothing (nftables denies
   # it on the host). Cloud firewalls are coarse, so the on-host nftables ruleset

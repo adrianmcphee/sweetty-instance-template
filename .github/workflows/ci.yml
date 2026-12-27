@@ -14,13 +14,13 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6
       - name: Install validators
         run: |
           sudo apt-get update
           sudo apt-get install -y shellcheck nftables haproxy
       - name: Em dash, shellcheck, HAProxy, and surface config
-        run: make check-emdash lint haproxy-check surface-check
+        run: make check-emdash lint preflight-check haproxy-check surface-check
       - name: Systemd hardening and firewall egress-deny assertions
         run: make hardening-check egress-check
       - name: nftables ruleset (nft check needs CAP_NET_ADMIN)

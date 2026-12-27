@@ -31,7 +31,7 @@ if printf '%s\n' "$subject" | grep -Eq '^(Merge |Revert ")'; then
 fi
 
 # Reject the em dash anywhere in the message. House style forbids it.
-if printf '%s\n' "$message" | grep -q '—'; then
+if printf '%s\n' "$message" | grep -Fq "$(printf '\342\200\224')"; then
 	echo "ERROR: Commit message contains an em dash. Use commas, colons, semicolons, or parentheses." >&2
 	exit 1
 fi

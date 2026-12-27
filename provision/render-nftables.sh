@@ -36,6 +36,9 @@ resolve_uid() { id -u "$1" 2>/dev/null || true; }
 # Example mode = no real instance env, so we are only syntax-checking locally and
 # may fall back to placeholder values that never reach a live firewall.
 USING_EXAMPLE=0
+if [[ -n "${INSTANCE_ENV:-}" && ! -f "${INSTANCE_ENV}" ]]; then
+	fatal "requested instance env does not exist"
+fi
 INSTANCE_ENV="${INSTANCE_ENV:-${REPO_ROOT}/sweetty.instance.env}"
 SWEETTY_PROFILE_OVERRIDE="${SWEETTY_PROFILE:-}"
 TOPOLOGY_OVERRIDE="${TOPOLOGY:-}"
@@ -53,8 +56,13 @@ fi
 
 # shellcheck disable=SC1090
 source "${INSTANCE_ENV}"
-[[ -n "${SWEETTY_PROFILE_OVERRIDE}" ]] && SWEETTY_PROFILE="${SWEETTY_PROFILE_OVERRIDE}"
-[[ -n "${TOPOLOGY_OVERRIDE}" ]] && TOPOLOGY="${TOPOLOGY_OVERRIDE}"
+if [[ "${USING_EXAMPLE}" -eq 1 ]]; then
+	[[ -n "${SWEETTY_PROFILE_OVERRIDE}" ]] && SWEETTY_PROFILE="${SWEETTY_PROFILE_OVERRIDE}"
+	[[ -n "${TOPOLOGY_OVERRIDE}" ]] && TOPOLOGY="${TOPOLOGY_OVERRIDE}"
+else
+	[[ -n "${SWEETTY_PROFILE:-}" && "${SWEETTY_PROFILE}" != random ]] ||
+		fatal "provision must resolve the service profile first"
+fi
 
 # The honeypot user's uid anchors the egress-DENY rule. If it cannot be resolved to
 # a real, non-root uid the drop would match nothing, and the host's narrow egress
@@ -87,23 +95,17 @@ egress_443_uids="0"
 egress_log_uids="0"
 [[ -n "${syslog_uid}" ]] && egress_log_uids="${egress_log_uids}, ${syslog_uid}"
 
-# Management source(s). Reject an all-addresses wildcard that would open the admin
-# SSH port to the entire internet. The v6 define stays syntactically valid even on
-# v4-only hosts (::1 matches nothing reachable, so v6 management stays closed).
-operator_ip="${OPERATOR_IP:-203.0.113.10}"
+# Use the same address, port and profile constraints as bootstrap.
+export OPERATOR_IP OPERATOR_IP6 ADMIN_SSH_PORT PORTAL_PORT DNS_RESOLVERS LOG_ENDPOINT LOG_TRANSPORT
+export SWEETTY_PROFILE TOPOLOGY
+if [[ "${USING_EXAMPLE}" -eq 1 ]]; then
+	python3 "${SCRIPT_DIR}/validate-network.py" --example
+else
+	: "${ADMIN_SSH_PORT:?provision must resolve the admin port first}"
+	python3 "${SCRIPT_DIR}/validate-network.py"
+fi
+operator_ip="${OPERATOR_IP}"
 operator_ip6="${OPERATOR_IP6:-::1}"
-for _v in operator_ip operator_ip6; do
-	_val="${!_v}"
-	# Must be a single host or CIDR. Reject empties, and reject range (a-b), set
-	# ({...}), or list (a,b) notations and any /0 prefix outright: each is a valid
-	# nft spelling of "the whole internet" that a plain "/0" blacklist would miss
-	# and that would open admin SSH to everyone.
-	[[ -n "${_val// /}" ]] || fatal "${_v} is empty; set the address you connect from"
-	case "${_val}" in
-	*[-{},]*) fatal "${_v}='${_val}' must be a single host or CIDR, not a range, set, or list" ;;
-	esac
-	[[ "${_val}" =~ /0+$ ]] && fatal "${_v}='${_val}' is an all-internet wildcard (/0)"
-done
 
 # DNS resolvers as an nft set; an empty set is a misconfiguration (it would deny the
 # host all DNS and fail nft's own syntax check), so refuse it.
@@ -142,7 +144,11 @@ mkdir -p "$(dirname "${OUTPUT}")"
 	echo "define egress_443_uids = { ${egress_443_uids} }"
 	echo "define egress_log_uids = { ${egress_log_uids} }"
 	echo ""
-	cat "${TEMPLATE}"
+	if [[ "${TOPOLOGY:-haproxy}" == haproxy ]]; then
+		cat "${TEMPLATE}"
+	else
+		sed '/tcp dport 19000 accept/d' "${TEMPLATE}"
+	fi
 } >"${OUTPUT}"
 
 echo "render-nftables: wrote ${OUTPUT}"

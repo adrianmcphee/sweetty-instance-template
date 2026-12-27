@@ -17,11 +17,11 @@ help: ## Show this help
 		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
 .PHONY: check
-check: check-emdash lint hardening-check egress-check surface-check firewall-check haproxy-check ## Run every local gate (CI runs this)
+check: check-emdash lint preflight-check hardening-check egress-check surface-check firewall-check haproxy-check ## Run every local gate (CI runs this)
 
 .PHONY: check-emdash
 check-emdash: ## Fail if an em dash appears in any tracked file
-	@if git ls-files -z | xargs -0 grep -nP '\xe2\x80\x94' 2>/dev/null; then \
+	@if git grep -nIF "$$(printf '\342\200\224')" -- .; then \
 		echo "em dash found in a tracked file; remove it"; exit 1; \
 	else \
 		echo "no em dash in tracked files"; \
@@ -30,10 +30,14 @@ check-emdash: ## Fail if an em dash appears in any tracked file
 .PHONY: lint
 lint: ## Shellcheck the scripts when shellcheck is installed
 	@if command -v shellcheck >/dev/null 2>&1; then \
-		shellcheck bootstrap.sh provision/provision.sh provision/render-nftables.sh provision/render-surface.sh deploy/deploy.sh scripts/check-hardening.sh scripts/check-egress.sh scripts/check-surface.sh; \
+		shellcheck bootstrap.sh scripts/check-preflight.sh scripts/verify-instance.sh provision/preflight.sh provision/provision.sh provision/render-nftables.sh provision/render-surface.sh deploy/deploy.sh deploy/verify-asset.sh scripts/check-hardening.sh scripts/check-egress.sh scripts/check-surface.sh; \
 	else \
 		echo "shellcheck not installed; skipping (CI runs it)"; \
 	fi
+
+.PHONY: preflight-check
+preflight-check: ## Check key, pin, operator and port validation
+	@scripts/check-preflight.sh
 
 .PHONY: hardening-check
 hardening-check: ## Assert the systemd units keep their hardening directives
@@ -50,8 +54,9 @@ surface-check: ## Assert every service profile renders coherently
 .PHONY: firewall-check
 firewall-check: ## Render and syntax-check the nftables ruleset (needs nft)
 	@if command -v nft >/dev/null 2>&1; then \
+		tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \
 		for profile in web edge infra legacy ftp full; do \
-			SWEETTY_PROFILE=$$profile provision/render-nftables.sh && nft -c -f /tmp/sweetty.nft.rendered || exit 1; \
+			INSTANCE_ENV=sweetty.instance.env.example OUTPUT="$$tmp" SWEETTY_PROFILE=$$profile provision/render-nftables.sh && nft -c -f "$$tmp" || exit 1; \
 		done; \
 		echo "nftables rulesets are valid"; \
 	else \
@@ -79,6 +84,10 @@ provision: ## Provision the host (run ON the host, as root)
 deploy: ## Deploy a pinned release: make deploy TAG=v0.3.0
 	@test -n "$(TAG)" || { echo "set TAG=vX.Y.Z (never 'latest')"; exit 1; }
 	deploy/deploy.sh $(TAG)
+
+.PHONY: verify
+verify: ## Verify the active slot and the public and backend service layout
+	@INSTANCE_ENV="$(ENV_FILE)" scripts/verify-instance.sh
 
 .PHONY: rollback
 rollback: ## Roll back to the previously active slot

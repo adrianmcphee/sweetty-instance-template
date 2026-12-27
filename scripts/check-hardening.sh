@@ -15,6 +15,8 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 # Directives that must appear verbatim in every slot unit. Exact strings, so a
 # weakened value (ProtectSystem=full) fails because the strict form is absent.
 required=(
+	"Requires=nftables.service"
+	"ReadWritePaths=/opt/sweetty/sweetty.log /opt/sweetty/state /opt/sweetty/recordings"
 	"NoNewPrivileges=yes"
 	"ProtectSystem=strict"
 	"ProtectHome=yes"

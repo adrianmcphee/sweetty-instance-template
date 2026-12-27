@@ -38,6 +38,8 @@ fi
 # shellcheck disable=SC1090
 source "${INSTANCE_ENV}"
 
+DEPLOY_PUBKEY="${DEPLOY_PUBKEY:-/root/deploy.pub}"
+INSTANCE_ENV="${INSTANCE_ENV}" DEPLOY_PUBKEY="${DEPLOY_PUBKEY}" "${SCRIPT_DIR}/preflight.sh"
 SWEETTY_USER="${SWEETTY_USER:-sweetty}"
 DEPLOY_USER="${DEPLOY_USER:-deploy}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/sweetty}"
@@ -54,7 +56,10 @@ if [[ -z "${ADMIN_SSH_PORT:-}" ]]; then
 	# Curated to avoid the common honeypot listeners, loopback HAProxy backends, the
 	# HAProxy stats console, and the portal.
 	admin_port_pool=(8000 8001 8008 8081 8082 8083 8085 8090 8091 8181 8200 8443 8800 8880 9000 9001 9080 9090 9100 9443)
-	ADMIN_SSH_PORT="${admin_port_pool[RANDOM % ${#admin_port_pool[@]}]}"
+	while :; do
+		ADMIN_SSH_PORT="${admin_port_pool[RANDOM % ${#admin_port_pool[@]}]}"
+		[[ "${ADMIN_SSH_PORT}" != "${PORTAL_PORT:-8888}" ]] && break
+	done
 	printf '\n# Randomized by provision.sh on first run.\nADMIN_SSH_PORT="%s"\n' "${ADMIN_SSH_PORT}" >> "${INSTANCE_ENV}"
 	echo "generated a random management SSH port: ${ADMIN_SSH_PORT} (recorded in ${INSTANCE_ENV})"
 fi
@@ -82,7 +87,10 @@ apt-get upgrade -y
 apt-get install -y \
 	nftables auditd audispd-plugins \
 	libcap2-bin ca-certificates curl jq \
-	rsyslog
+	rsyslog sudo make iproute2
+if [[ -n "${LOG_ENDPOINT:-}" && "${LOG_TRANSPORT:-tls}" == tls ]]; then
+	apt-get install -y rsyslog-gnutls
+fi
 # HAProxy edge (haproxy topology, the default): a transparent TCP front that
 # preserves the real attacker IP via the PROXY protocol and sheds obvious floods.
 if [[ "${TOPOLOGY:-haproxy}" == "haproxy" ]]; then
@@ -108,7 +116,9 @@ if ! id "${DEPLOY_USER}" >/dev/null 2>&1; then
 	useradd --system --create-home --shell /bin/bash "${DEPLOY_USER}"
 	echo "created ${DEPLOY_USER}"
 fi
+# Install the verified key before moving SSH or changing the firewall.
 install -d -m 0700 -o "${DEPLOY_USER}" -g "${DEPLOY_USER}" "/home/${DEPLOY_USER}/.ssh"
+install -m 0600 -o "${DEPLOY_USER}" -g "${DEPLOY_USER}" "${DEPLOY_PUBKEY}" "/home/${DEPLOY_USER}/.ssh/authorized_keys"
 
 # ---------------------------------------------------------------------------
 log "Layout: ${INSTALL_DIR}"
@@ -190,7 +200,7 @@ GEO_ASN_URL="${GEO_ASN_URL:-https://cdn.jsdelivr.net/npm/@ip-location-db/asn/asn
 fetch_geo() {
 	local url="$1" dest="$2" name="$3" tmp
 	tmp="$(mktemp)"
-	if curl -fsSL --retry 3 -o "${tmp}" "${url}" && [[ -s "${tmp}" ]]; then
+	if curl -fsSL --retry 2 --connect-timeout 8 --max-time 45 -o "${tmp}" "${url}" && [[ -s "${tmp}" ]]; then
 		install -m 0640 -o root -g "${SWEETTY_USER}" "${tmp}" "${dest}"
 		echo "fetched ${name} database ($(wc -l <"${dest}") rows) -> ${dest}"
 	else
@@ -225,17 +235,10 @@ if ! command -v slotdeploy >/dev/null 2>&1; then
 	sd_asset="slotdeploy_${SLOTDEPLOY_VERSION#v}_linux_${sd_arch}"
 	sd_base="https://github.com/${SLOTDEPLOY_REPO}/releases/download/${SLOTDEPLOY_VERSION}"
 	sd_tmp="$(mktemp -d)"
-	curl -fsSL "${sd_base}/${sd_asset}" -o "${sd_tmp}/slotdeploy"
-	curl -fsSL "${sd_base}/checksums.txt" -o "${sd_tmp}/checksums.txt"
-	# Match the checksum line by exact filename field, not a regex: the dots in the
-	# pinned version must not act as wildcards (0.1.0 could otherwise match 0X1X0).
-	sd_want="$(awk -v f="${sd_asset}" '$2 == f || $2 == "./" f {print $1}' "${sd_tmp}/checksums.txt")"
-	sd_got="$(sha256sum "${sd_tmp}/slotdeploy" | awk '{print $1}')"
-	if [[ -z "${sd_want}" || "${sd_want}" != "${sd_got}" ]]; then
-		echo "slotdeploy checksum mismatch (want ${sd_want:-none}, got ${sd_got}); refusing" >&2
-		exit 1
-	fi
-	install -m 0755 -o root -g root "${sd_tmp}/slotdeploy" /usr/local/bin/slotdeploy
+	curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 "${sd_base}/${sd_asset}" -o "${sd_tmp}/${sd_asset}"
+	curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 "${sd_base}/checksums.txt" -o "${sd_tmp}/checksums.txt"
+	"${REPO_ROOT}/deploy/verify-asset.sh" "${sd_tmp}/${sd_asset}" "${sd_tmp}/checksums.txt"
+	install -m 0755 -o root -g root "${sd_tmp}/${sd_asset}" /usr/local/bin/slotdeploy
 	rm -rf "${sd_tmp}"
 	echo "installed slotdeploy ${SLOTDEPLOY_VERSION} to /usr/local/bin/slotdeploy"
 else
@@ -303,17 +306,38 @@ cat > /etc/ssh/sshd_config.d/00-sweetty.conf <<EOF
 # the honeypot. Reachable only from the operator address (see nftables). Key auth
 # only: this overrides any distro default that would enable password auth.
 Port ${ADMIN_SSH_PORT}
+AllowUsers ${DEPLOY_USER}
+AuthenticationMethods publickey
+PubkeyAuthentication yes
 PermitRootLogin no
 PasswordAuthentication no
 KbdInteractiveAuthentication no
 X11Forwarding no
 AllowAgentForwarding no
+AllowTcpForwarding local
+PermitOpen 127.0.0.1:${PORTAL_PORT:-8888}
 EOF
+install -d -m 0755 /run/sshd
+sshd -t
+effective="$(sshd -T)"
+[[ "$(awk '$1 == "port" {print $2}' <<<"${effective}")" == "${ADMIN_SSH_PORT}" ]] ||
+	{ echo "unexpected effective sshd port(s); refusing cutover" >&2; exit 1; }
+for setting in "authenticationmethods publickey" "allowusers ${DEPLOY_USER}" "permitrootlogin no" "passwordauthentication no" "permitopen 127.0.0.1:${PORTAL_PORT:-8888}"; do
+	grep -Fxq "${setting}" <<<"${effective}" || { echo "unexpected effective sshd setting: ${setting}" >&2; exit 1; }
+done
 echo "sshd will listen on ${ADMIN_SSH_PORT}. If you are connected over port 22,"
 echo "reconnect on ${ADMIN_SSH_PORT} after this script restarts sshd."
 
 # ---------------------------------------------------------------------------
 log "Firewall (nftables)"
+# Match Ubuntu's resolver to the firewall before restricting DNS. DHCP may
+# supply a resolver that is outside the operator's destination allowlist.
+if systemctl is-active --quiet systemd-resolved.service; then
+	resolvers="${DNS_RESOLVERS:-1.1.1.1}"
+	install -d -m 0755 /etc/systemd/resolved.conf.d
+	printf '[Resolve]\nDNS=\nDNS=%s\nDomains=~.\n' "${resolvers//,/ }" > /etc/systemd/resolved.conf.d/90-sweetty.conf
+	systemctl restart systemd-resolved.service
+fi
 # nftables owns the whole ruleset here, so stand down ufw if it is active.
 if command -v ufw >/dev/null 2>&1; then
 	ufw --force disable || true
@@ -330,6 +354,11 @@ nft -c -f /etc/nftables.d/sweetty.nft
 # loads now AND `systemctl is-active nftables` reads active, instead of the
 # confusing "inactive" that hand-loading the ruleset leaves behind.
 systemctl enable --now nftables
+# enable --now is a no-op on an already active unit. Load the checked file on reruns too.
+nft -f /etc/nftables.conf
+nft list table inet sweetty >/dev/null
+timeout 20 getent ahostsv4 github.com >/dev/null ||
+	{ echo "release host lookup failed after firewall activation; check DNS_RESOLVERS" >&2; exit 1; }
 echo "nftables active"
 
 # ---------------------------------------------------------------------------
@@ -357,17 +386,13 @@ fi
 # ---------------------------------------------------------------------------
 log "Off-host log shipping"
 if [[ -n "${LOG_ENDPOINT:-}" && -f "${REPO_ROOT}/logging/rsyslog/60-sweetty.conf" ]]; then
-	LOG_HOST="${LOG_ENDPOINT%%:*}"
+	LOG_HOST="${LOG_ENDPOINT%:*}"
+	LOG_HOST="${LOG_HOST#\[}"
+	LOG_HOST="${LOG_HOST%\]}"
 	LOG_PORT="${LOG_ENDPOINT##*:}"
 	TLS_GLOBAL=""
 	TLS_PARAMS=""
 	if [[ "${LOG_TRANSPORT:-tls}" == "tls" ]]; then
-		# Encrypt the forward. Refuse to ship in plaintext if gnutls is unavailable,
-		# so "tls" never silently degrades to cleartext credentials on the wire.
-		if ! dpkg -s rsyslog-gnutls >/dev/null 2>&1; then
-			apt-get install -y rsyslog-gnutls \
-				|| { echo "ERROR: rsyslog-gnutls unavailable; refusing to ship logs in plaintext" >&2; exit 1; }
-		fi
 		LOG_CA_FILE="${LOG_CA:-/etc/ssl/certs/ca-certificates.crt}"
 		# Pin the collector's certificate name. x509/name on its own only proves the
 		# peer holds a cert from a trusted CA, not WHICH host it is, so any host with
@@ -389,7 +414,13 @@ if [[ -n "${LOG_ENDPOINT:-}" && -f "${REPO_ROOT}/logging/rsyslog/60-sweetty.conf
 		-e "s|__LOG_TLS_GLOBAL__|${TLS_GLOBAL}|g" \
 		-e "s|__LOG_TLS_PARAMS__|${TLS_PARAMS}|g" \
 		"${REPO_ROOT}/logging/rsyslog/60-sweetty.conf" > /etc/rsyslog.d/60-sweetty.conf
-	systemctl restart rsyslog || true
+	# Ubuntu drops rsyslog privileges to syslog. Grant read access only to
+	# the event file, never to the persona or the recordings.
+	if id syslog >/dev/null 2>&1 && [[ "$(stat -c %G "${INSTALL_DIR}/sweetty.log")" != syslog ]]; then
+		chgrp syslog "${INSTALL_DIR}/sweetty.log"
+	fi
+	rsyslogd -N1
+	systemctl restart rsyslog
 	echo "rsyslog forwards sweetty.log to ${LOG_ENDPOINT} over ${LOG_TRANSPORT:-tls}"
 else
 	echo "no LOG_ENDPOINT set (or rsyslog template missing); skipping off-host shipping"
@@ -404,7 +435,15 @@ chattr +a "${INSTALL_DIR}/sweetty.log" 2>/dev/null \
 
 # ---------------------------------------------------------------------------
 log "Restart sshd"
-systemctl restart ssh || systemctl restart sshd || true
+# Ubuntu can hold port 22 in ssh.socket independently of sshd. Reload the
+# port generator and move that socket too before starting HAProxy.
+systemctl daemon-reload
+if systemctl is-active --quiet ssh.socket; then
+	systemctl restart ssh.socket
+fi
+systemctl restart ssh.service
+ss -H -ltn "sport = :${ADMIN_SSH_PORT}" | grep -q . ||
+	{ echo "admin SSH did not bind the selected port" >&2; exit 1; }
 
 # ---------------------------------------------------------------------------
 # Start the edge now that sshd has vacated port 22, so HAProxy binds :22 and the
@@ -414,7 +453,10 @@ systemctl restart ssh || systemctl restart sshd || true
 if [[ "${TOPOLOGY:-haproxy}" == "haproxy" ]]; then
 	log "Start the edge"
 	systemctl restart haproxy
-	systemctl restart sweetty-hapwatch.service || true
+	# On first boot the watcher needs the slot binary bootstrap installs.
+	if [[ -x "${INSTALL_DIR}/sweetty-$(cat "${INSTALL_DIR}/.active-slot")" ]]; then
+		systemctl restart sweetty-hapwatch.service
+	fi
 	echo "HAProxy edge started: public ports bound"
 fi
 
@@ -425,7 +467,7 @@ fi
 # values now (host IP, port, user) into copy-paste commands, write them where the
 # provider serial console can read them as root (an unattended install never sees
 # this script's stdout), and print them last so an interactive run ends on them.
-host_addr="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}')"
+host_addr="$(ip -4 route get 1.1.1.1 2>/dev/null | awk '{for(i=1;i<=NF;i++) if($i=="src"){print $(i+1); exit}}' || true)"
 [[ -z "${host_addr}" ]] && host_addr="$(hostname -I 2>/dev/null | awk '{print $1}')"
 [[ -z "${host_addr}" ]] && host_addr="<this-host-public-ip>"
 portal_port="${PORTAL_PORT:-8888}"
@@ -455,16 +497,3 @@ chmod 600 "${access_file}"
 printf '\n=== Provisioning complete ===\n\n'
 cat "${access_file}"
 printf '\nSaved to %s (readable from the provider serial console).\n' "${access_file}"
-# A by-hand provision (no cloud-init, no bootstrap.sh) still needs the deploy key
-# and a first release; cloud-init and bootstrap.sh both do these for you.
-cat <<EOF
-
-If you provisioned by hand, finish with:
-  1. Add the deploy public key:
-       install -d -m 700 -o ${DEPLOY_USER} -g ${DEPLOY_USER} /home/${DEPLOY_USER}/.ssh
-       echo '<deploy pubkey>' >> /home/${DEPLOY_USER}/.ssh/authorized_keys
-       chown ${DEPLOY_USER}:${DEPLOY_USER} /home/${DEPLOY_USER}/.ssh/authorized_keys
-       chmod 600 /home/${DEPLOY_USER}/.ssh/authorized_keys
-  2. Deploy a pinned release (never 'latest'):
-       deploy/deploy.sh ${RELEASE_TAG:-vX.Y.Z}
-EOF

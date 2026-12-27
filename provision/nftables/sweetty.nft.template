@@ -91,14 +91,17 @@ table inet sweetty {
 	chain outbound {
 		type filter hook output priority filter; policy drop;
 
-		iif "lo" accept
-		oif "lo" accept
 		ct state established,related accept
+		# The portal may read HAProxy stats. No other local connections
+		# (including DNS via the local stub) originate from this uid.
+		meta skuid $sweetty_uid oif "lo" ip daddr 127.0.0.1 tcp dport 19000 accept
 
 		# The honeypot user must never originate a connection. If this ever
 		# fires, treat it as an incident: it means the deception process tried to
 		# reach the network, which it has no legitimate reason to do.
 		meta skuid $sweetty_uid log prefix "sweetty-egress-DENY " level warn drop
+
+		oif "lo" accept
 
 		# Link-local network (169.254.0.0/16, fe80::/10). Every cloud puts its instance
 		# metadata service here (169.254.169.254 on AWS, GCP, Azure, DigitalOcean,

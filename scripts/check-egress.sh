@@ -40,7 +40,7 @@ fi
 
 # 2. It must be ordered ABOVE every egress allow (a drop after an accept is dead).
 # shellcheck disable=SC2016
-for allow in 'tcp dport 443 accept' 'dport $log_port accept'; do
+for allow in 'oif "lo" accept' 'ip daddr 169.254.0.0/16 accept' 'tcp dport 443 accept' 'dport $log_port accept'; do
 	al="$(line_of "${allow}" || true)"
 	if [[ -n "${al}" && -n "${drop_line}" && "${drop_line}" -gt "${al}" ]]; then
 		echo "ORDER: the sweetty egress drop (line ${drop_line}) is BELOW '${allow}' (line ${al}); it is dead" >&2
@@ -69,6 +69,15 @@ for policy in 'hook input priority filter; policy drop' 'hook output priority fi
 		fail=1
 	fi
 done
+
+# Only an HAProxy installation needs the local read-only stats exception.
+grep -Fq 'ip daddr 127.0.0.1 tcp dport 19000 accept' "${OUT}" || fail=1
+OUTPUT="${OUT}" TOPOLOGY=direct INSTANCE_ENV="${REPO_ROOT}/sweetty.instance.env.example" \
+	"${REPO_ROOT}/provision/render-nftables.sh" >/dev/null
+if grep -Fq 'tcp dport 19000 accept' "${OUT}"; then
+	echo "unexpected HAProxy exception in direct mode" >&2
+	fail=1
+fi
 
 if [[ "${fail}" -ne 0 ]]; then
 	echo "egress-deny check FAILED" >&2

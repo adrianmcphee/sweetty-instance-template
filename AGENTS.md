@@ -74,7 +74,8 @@ avoid. If a dedicated key is genuinely wanted, record its private-key path now a
 use the `-i` form in the hand-off (step 7). Then (substitute the operator's actual
 public-key filename):
 ```bash
-rsync -a --exclude='.git' ./ root@HOST:/root/sweetty-instance-template/
+ssh root@HOST 'mkdir -p -m 700 /root/sweetty-instance-template'
+rsync -a bootstrap.sh Makefile deploy provision scripts ids logging root@HOST:/root/sweetty-instance-template/
 scp sweetty.instance.env root@HOST:/root/sweetty-instance-template/sweetty.instance.env
 scp ~/.ssh/<operator-key>.pub root@HOST:/root/deploy.pub   # the operator's own key by default
 ssh root@HOST 'grep -E "^(OPERATOR_IP|RELEASE_TAG|SWEETTY_PROFILE|ADMIN_SSH_PORT|TOPOLOGY)=" /root/sweetty-instance-template/sweetty.instance.env'
@@ -95,8 +96,8 @@ read the log; do not hand off.
 Provisioning moved sshd to the randomized port and disabled root login. Read the
 port back and prove the operator's real path works:
 ```bash
-PORT=$(ssh root@HOST 'sed -n "s/^ADMIN_SSH_PORT=\"\\(.*\\)\"/\\1/p" /root/sweetty-instance-template/sweetty.instance.env')
-ssh -p "$PORT" deploy@HOST 'echo ok; systemctl is-active "sweetty-$(cat /opt/sweetty/.active-slot)".service haproxy'
+PORT='replace-with-port-from-bootstrap-output'
+ssh -p "$PORT" deploy@HOST 'cd sweetty-instance-template && make verify'
 ```
 If you cannot log in as deploy, the operator IP or key is wrong: rebuild (or recover
 via the provider serial console), fix the value, and redo from step 3.
@@ -106,19 +107,11 @@ A honeypot must survive an unattended reboot. The randomized SSH port also makes
 clean boot the moment HAProxy binds the public ports (port 22 is free from boot):
 ```bash
 ssh -p "$PORT" deploy@HOST 'sudo systemctl reboot'; sleep 75
-ssh -p "$PORT" deploy@HOST \
-  'cd sweetty-instance-template && \
-   set -a; . ./sweetty.instance.env; set +a; \
-   systemctl is-active "sweetty-$(cat /opt/sweetty/.active-slot)".service nftables haproxy; \
-   for p in $(provision/render-surface.sh backend-ports); do ss -tln | grep -q ":$p " && echo "$p ok" || echo "$p MISSING"; done; \
-   curl -s -o /dev/null -w "http %{http_code}\n" http://127.0.0.1:80/'
+ssh -p "$PORT" deploy@HOST 'cd sweetty-instance-template && make verify'
 ```
-Expect the slot, `nftables`, and `haproxy` all active; every SweeTTY backend
-serving; and `http 200`. The loop checks the loopback backends SweeTTY listens
-on, not the public edge ports (HAProxy binds those even when the backend is
-dead), so a service the pinned release cannot run shows up as `MISSING` instead
-of passing as a bound-but-silent port. A reboot that does not come back clean is
-a provisioning defect, not a one-off.
+Require a successful check of the slot, firewall, SSH, listener surface and
+HTTP edge, including HAProxy and its watcher when enabled. Investigate any
+failure before hand-off.
 
 ### 7. Hand off
 Give the operator the block from `/root/sweetty-access.txt`: the admin port, the

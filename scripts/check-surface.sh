@@ -66,11 +66,13 @@ path, expected_raw, label = sys.argv[1:]
 expected = [int(x) for x in expected_raw.split()]
 with open(path, encoding="utf-8") as f:
     cfg = json.load(f)
+if cfg.get("profile") != label.split()[0]:
+    raise SystemExit(f"{label}: first-run persona profile does not match")
 listeners = cfg.get("listeners", [])
 got = [int(x["port"]) for x in listeners]
 # Recording is on by default since sweetty v0.3.25 (quota-bound). An absent
 # record_dir resolves to "recordings" under the unit's WorkingDirectory, which
-# is /opt/sweetty/recordings — the provisioned, retention-managed directory.
+# is /opt/sweetty/recordings in the provisioned, retention-managed directory.
 # Fail only when a config disables recording or points it somewhere unmanaged.
 if cfg.get("record") is False or cfg.get("record_dir") not in (None, "/opt/sweetty/recordings"):
     raise SystemExit(f"{label}: session recording must be on and use the quota-bound recordings directory")
@@ -142,7 +144,7 @@ for profile in "${profiles[@]}"; do
 		echo "surface ${profile}: nftables honeypot_ports do not match rendered ports" >&2
 		exit 1
 	}
-	if command -v nft >/dev/null 2>&1; then
+	if [[ "${EUID}" == 0 ]] && command -v nft >/dev/null 2>&1; then
 		nft -c -f "${nft_file}" >/dev/null
 	fi
 done

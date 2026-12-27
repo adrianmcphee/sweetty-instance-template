@@ -24,8 +24,8 @@ if [[ -z "${TAG}" ]]; then
 	echo "usage: deploy/deploy.sh <release-tag>   (for example v0.3.0)" >&2
 	exit 1
 fi
-if [[ "${TAG}" == "latest" ]]; then
-	echo "refusing to deploy 'latest'. Pin an explicit release tag." >&2
+if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+	echo "Pin an explicit vX.Y.Z release tag." >&2
 	exit 1
 fi
 
@@ -78,24 +78,11 @@ else
 fi
 
 echo "=== Verifying checksum ==="
-# Select the checksum line by exact filename field, not a regex. A release version
-# like 0.1.10 carries regex-significant dots, so a pattern match could let 0.1.10
-# satisfy an unrelated 0X1X10 entry. Tolerate a bare or ./-prefixed name (release
-# builds differ in that detail), then let sha256sum -c do the real verification.
-SUM_LINE="$(awk -v f="${ASSET}" '$2 == f || $2 == "./" f' "${WORK}/checksums.txt")"
-if [[ -z "${SUM_LINE}" ]]; then
-	echo "no checksum entry for ${ASSET} in checksums.txt" >&2
-	exit 1
-fi
-(
-	cd "${WORK}"
-	printf '%s\n' "${SUM_LINE}" | sha256sum -c -
-)
-echo "checksum OK"
+"${SCRIPT_DIR}/verify-asset.sh" "${WORK}/${ASSET}" "${WORK}/checksums.txt"
 
 echo "=== Extracting binary ==="
-tar -xzf "${WORK}/${ASSET}" -C "${WORK}"
-if [[ ! -f "${WORK}/sweetty" ]]; then
+tar -xzf "${WORK}/${ASSET}" -C "${WORK}" --no-same-owner --no-same-permissions ./sweetty
+if [[ ! -f "${WORK}/sweetty" || -L "${WORK}/sweetty" ]]; then
 	echo "archive did not contain a 'sweetty' binary" >&2
 	exit 1
 fi

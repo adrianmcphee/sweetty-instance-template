@@ -6,6 +6,7 @@ Documentation=https://github.com/adrianmcphee/sweetty
 # enables it only in the haproxy topology.
 After=network-online.target haproxy.service
 Wants=network-online.target
+Requires=nftables.service
 
 [Service]
 Type=simple
@@ -16,7 +17,7 @@ SupplementaryGroups=haproxy
 WorkingDirectory=/opt/sweetty
 # Run the active slot's binary in hapwatch mode. The marker decides which slot is
 # live; the hapwatch logic is version-stable, so it need not restart on a cutover.
-ExecStart=/usr/bin/env bash -c 'exec "/opt/sweetty/sweetty-$(cat /opt/sweetty/.active-slot 2>/dev/null || echo blue)" hapwatch -config /opt/sweetty/config.json'
+ExecStart=/usr/bin/env bash -c 'exec "/opt/sweetty/sweetty-$(cat /opt/sweetty/.active-slot 2>/dev/null || echo blue)" -config /opt/sweetty/config.json hapwatch'
 Restart=on-failure
 RestartSec=10
 
@@ -25,7 +26,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/opt/sweetty
+ReadWritePaths=/opt/sweetty/sweetty.log
 # It speaks only to the local HAProxy admin socket and appends to the local event
 # log: no IP networking at all, stricter than the honeypot's own units.
 RestrictAddressFamilies=AF_UNIX

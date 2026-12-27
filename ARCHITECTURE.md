@@ -4,7 +4,7 @@ How one SweeTTY honeypot sits on a host: what is exposed, what is locked down, a
 
 ## The honeypot host
 
-The honeypot ports face the world. The management plane has no public footprint: the portal binds loopback, the operator reaches it by tunnelling the real SSH, and the box only ever talks outbound to ship its log.
+The honeypot ports face the world. The management plane has no public footprint: the portal binds loopback, the operator reaches it by tunnelling the real SSH, and host egress is limited to infrastructure, release downloads and optional log shipping. The sensor can initiate only a loopback connection to the read-only stats service in HAProxy mode.
 
 ```mermaid
 flowchart TB

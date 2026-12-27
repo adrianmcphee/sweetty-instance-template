@@ -5,10 +5,15 @@ output "sweetty_ipv4" {
 
 output "admin_ssh" {
   description = "How to reach real SSH (allowed only from operator_cidr)."
-  value       = "ssh -p ${var.admin_ssh_port} <user>@${digitalocean_droplet.sweetty.ipv4_address}"
+  value       = "ssh -p ${var.admin_ssh_port} deploy@${digitalocean_droplet.sweetty.ipv4_address}"
+}
+
+output "portal_tunnel" {
+  description = "Forward the loopback dashboard over management SSH."
+  value       = "ssh -p ${var.admin_ssh_port} -N -L 8888:127.0.0.1:${local.portal_port} deploy@${digitalocean_droplet.sweetty.ipv4_address}"
 }
 
 output "portal_url" {
-  description = "Management portal (allowed only from operator_cidr)."
-  value       = "https://${digitalocean_droplet.sweetty.ipv4_address}:8443"
+  description = "Open after starting the tunnel."
+  value       = "http://localhost:8888"
 }

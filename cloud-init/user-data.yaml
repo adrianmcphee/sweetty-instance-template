@@ -11,8 +11,10 @@
 # move SSH off port 22. By the time the box answers on the admin port, the
 # firewall is already up and the honeypot ports are the only thing open to all.
 
+ssh_pwauth: false
+disable_root: true
 package_update: true
-package_upgrade: true
+# provision.sh performs the OS upgrade once, before activating the firewall.
 
 packages:
   - git
@@ -28,19 +30,11 @@ write_files:
       # Provisioning code pin. cloud-init fetches provision.sh and the whole
       # firewall/systemd/IDS perimeter from this repo at this exact commit and
       # verifies it before running it as root, so a poisoned fetch cannot define your
-      # perimeter. PROVISION_REF is a ref NAME and defaults to an immutable release
-      # tag: a tag names one reviewed commit that never moves, so the pin is stable.
-      # A moving branch like main drifts, its tip advancing under the pin, so
-      # re-provisioning would power the box off until you re-review and bump
-      # PROVISION_SHA. PROVISION_SHA is the commit the ref must resolve to, from
-      # `git rev-parse <ref>^{commit}` (the ^{commit} matters for annotated tags). On
-      # any mismatch the box powers itself off instead of provisioning from an unknown
-      # tree.
+      # perimeter. Use a reviewed, published commit with provision/preflight.sh.
       PROVISION_REPO="https://github.com/adrianmcphee/sweetty-instance-template.git"
-      PROVISION_REF="v0.2.0"
       PROVISION_SHA="REPLACE_WITH_REVIEWED_COMMIT_SHA"
       SWEETTY_REPO="adrianmcphee/sweetty"
-      RELEASE_TAG="v0.3.26"
+      RELEASE_TAG="v0.3.27"
       SWEETTY_USER="sweetty"
       INSTALL_DIR="/opt/sweetty"
       DEPLOY_USER="deploy"
@@ -55,7 +49,7 @@ write_files:
       ADMIN_SSH_PORT=""
       PORTAL_PORT="8888"
       DNS_RESOLVERS="1.1.1.1,9.9.9.9"
-      LOG_ENDPOINT="logs.example.com:6514"
+      LOG_ENDPOINT=""
       LOG_TRANSPORT="tls"
       SWEETTY_PROFILE="random"
       TOPOLOGY="haproxy"
@@ -79,25 +73,19 @@ runcmd:
     set -euo pipefail
     . /root/sweetty.instance.env
     : "${PROVISION_SHA:?set PROVISION_SHA in the instance env to the reviewed commit}"
-    rm -rf /opt/sweetty-instance-template
-    git clone --depth 1 --branch "${PROVISION_REF:-v0.2.0}" "${PROVISION_REPO}" /opt/sweetty-instance-template
+    [[ "${PROVISION_SHA}" =~ ^[0-9a-f]{40}$ ]] || { echo "invalid provisioning SHA" >&2; exit 1; }
+    checkout=/opt/sweetty-instance-template
+    git init "${checkout}"
+    git -C "${checkout}" fetch --depth 1 "${PROVISION_REPO}" "${PROVISION_SHA}"
+    git -C "${checkout}" checkout --detach FETCH_HEAD
     got="$(git -C /opt/sweetty-instance-template rev-parse HEAD)"
     if [ "${got}" != "${PROVISION_SHA}" ]; then
       echo "provision pin mismatch: got ${got}, want ${PROVISION_SHA}; powering off" >&2
       poweroff -f
       exit 1
     fi
-    INSTANCE_ENV=/root/sweetty.instance.env /opt/sweetty-instance-template/provision/provision.sh
-    # Install the deploy key only now, after verified-good provisioning created the
-    # deploy user. set -e plus the exit 1 above gate this on a clean run.
-    install -d -m 0700 -o deploy -g deploy /home/deploy/.ssh
-    install -m 0600 -o deploy -g deploy /root/deploy.pub /home/deploy/.ssh/authorized_keys
-    rm -f /root/deploy.pub
-    # First deploy: bring the pinned release up now, over the same verified deploy
-    # path used for every later update (provision installed slotdeploy). The box
-    # therefore boots straight into a running, hardened sensor with no manual step.
-    # RELEASE_TAG is explicit and pinned, never latest.
-    INSTANCE_ENV=/root/sweetty.instance.env /opt/sweetty-instance-template/deploy/deploy.sh "${RELEASE_TAG}"
+    test -x "${checkout}/provision/preflight.sh"
+    INSTANCE_ENV=/root/sweetty.instance.env DEPLOY_PUBKEY=/root/deploy.pub "${checkout}/bootstrap.sh"
     '
 
-final_message: "SweeTTY host provisioned and the pinned release deployed. The sensor is live and hostile. Real SSH is on a randomized port: read /root/sweetty-access.txt from the provider serial console for the exact port and tunnel command."
+final_message: "Cloud-init finished. Confirm bootstrap verification in cloud-init-output.log and read /root/sweetty-access.txt on the provider console."

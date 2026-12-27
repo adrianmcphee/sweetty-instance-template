@@ -29,14 +29,22 @@ variable "ssh_key_fingerprints" {
 }
 
 variable "operator_cidr" {
-  description = "The only source allowed to reach management (real SSH and the portal). A single host as a.b.c.d/32 or a range."
+  description = "The only source allowed to reach management (real SSH). An explicit IPv4 host or network in CIDR form."
   type        = string
+  validation {
+    condition     = can(cidrnetmask(var.operator_cidr)) && !can(regex("/0+$", var.operator_cidr)) && !startswith(var.operator_cidr, "203.0.113.10/")
+    error_message = "Supply your operator IPv4 CIDR, never a wildcard or example address."
+  }
 }
 
 variable "admin_ssh_port" {
-  description = "Non-standard port the real sshd listens on (port 22 is the honeypot). Must match ADMIN_SSH_PORT in the cloud-init env."
+  description = "Non-standard port the real sshd listens on (port 22 is the honeypot). Also injected into cloud-init."
   type        = string
   default     = "61022"
+  validation {
+    condition     = can(regex("^[1-9][0-9]{0,4}$", var.admin_ssh_port)) && try(tonumber(var.admin_ssh_port) <= 65535, false) && !contains(["8888", "19000"], var.admin_ssh_port)
+    error_message = "Use one valid admin port outside the portal and stats ports."
+  }
 }
 
 variable "log_port" {

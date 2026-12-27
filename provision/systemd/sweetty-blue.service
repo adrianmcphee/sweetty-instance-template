@@ -3,6 +3,7 @@ Description=SweeTTY honeypot (blue slot)
 Documentation=https://github.com/adrianmcphee/sweetty
 After=network-online.target nftables.service
 Wants=network-online.target
+Requires=nftables.service
 
 [Service]
 Type=simple
@@ -30,7 +31,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/opt/sweetty
+ReadWritePaths=/opt/sweetty/sweetty.log /opt/sweetty/state /opt/sweetty/recordings
 RestrictAddressFamilies=AF_INET AF_INET6
 # The honeypot must never read the real host's /proc or /sys (that would leak
 # the sensor's true identity). Make /proc show only this service's own pids.

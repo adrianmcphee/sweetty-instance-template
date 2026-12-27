@@ -3,6 +3,7 @@ Description=SweeTTY honeypot (green slot)
 Documentation=https://github.com/adrianmcphee/sweetty
 After=network-online.target nftables.service
 Wants=network-online.target
+Requires=nftables.service
 
 [Service]
 Type=simple
@@ -23,7 +24,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
-ReadWritePaths=/opt/sweetty
+ReadWritePaths=/opt/sweetty/sweetty.log /opt/sweetty/state /opt/sweetty/recordings
 RestrictAddressFamilies=AF_INET AF_INET6
 ProtectProc=invisible
 ProcSubset=pid

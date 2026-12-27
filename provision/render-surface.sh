@@ -210,6 +210,7 @@ emit_config() {
 	{
 		printf '{\n'
 		[[ -n "${comment_line}" ]] && printf '%s\n' "${comment_line}"
+		printf '  "profile": "%s",\n' "${profile}"
 		printf '  "portal_port": %s,\n' "${portal_port}"
 		printf '  "log_file": "/opt/sweetty/sweetty.log",\n'
 		printf '  "record": true,\n'
@@ -253,7 +254,7 @@ global
     user haproxy
     group haproxy
     daemon
-    stats socket /run/haproxy/admin.sock mode 660 level operator
+    stats socket /run/haproxy/admin.sock mode 660 group haproxy level operator
     stats timeout 30s
 
 defaults
@@ -295,7 +296,6 @@ listen stats
     stats refresh 10s
     stats show-node
     stats show-legends
-    stats admin if { src 127.0.0.0/8 }
 EOF
 }
 
