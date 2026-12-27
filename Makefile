@@ -20,6 +20,10 @@ help: ## Show this help
 setup: ## Generate private cloud-init user-data for a new Ubuntu VM
 	@python3 scripts/setup.py
 
+.PHONY: access
+access: ## Recover the SSH and dashboard commands from your local setup
+	@python3 scripts/setup.py --access
+
 .PHONY: check
 check: check-emdash lint preflight-check hardening-check egress-check surface-check firewall-check haproxy-check ## Run every local gate (CI runs this)
 

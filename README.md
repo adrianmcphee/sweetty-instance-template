@@ -29,9 +29,16 @@ make setup
    verification command. Reboot once and repeat it. Start the printed tunnel and
    open [the dashboard](http://127.0.0.1:8888).
 
+**Lost the terminal output?** Run `make access` in the same checkout. It
+reads the private file and prints the original profile, version, management
+address, deploy key fingerprint and SSH commands. Replace `HOST` and use the
+matching identity. This runs offline. It cannot detect later host changes.
+The wizard checks local amd64 and arm64 checksum pins for both SweeTTY and
+slotdeploy before it writes a file.
+
 **Justin’s TRL soundcheck.** Open **JT Reveals** inside the tunnel. Preview
-the four fan club cards using the arrow keys or **Next**. This stays on the
-dashboard and adds no hits.
+the four fan club cards using the arrow keys or **Next**. Select **B-side**
+to see the alternate editions, including the 56K download. Previews add no hits.
 
 For a real browser test after verifying the reboot, allow your own IP to
 reach decoy TCP 80. Open `http://HOST/.env.bak` in a second tab. Choose
@@ -41,6 +48,11 @@ your IP reached **4/4**. A run in order within ten minutes also shows the elapse
 time. In **Latest**, open **Replay** on the last hit to see who is pulling
 the strings. **Transcript** shows the request. In **Live feed**,
 select **JT** and **Follow** on your row to watch new visits arrive.
+
+**Catch up the next morning.** Open **Justin’s Top 10** and select **Yesterday**
+for the previous UTC day. Each IP gets one pick per chart. Choose **JT reveals**,
+**Commands** or **Payloads** to rerank. **Play highlight** jumps to the action.
+Choose **Next pick** to move on, or click an IP for its history.
 
 When ready, open only the printed decoy ports to public traffic. Keep management
 restricted to your IPv4. Terraform users can run the optional soundcheck
@@ -132,7 +144,7 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.30`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.31`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
@@ -424,7 +436,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.30
+deploy/deploy.sh v0.3.31
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the

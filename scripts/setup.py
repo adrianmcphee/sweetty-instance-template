@@ -7,6 +7,7 @@ from pathlib import Path
 import re
 import secrets
 import shlex
+import stat
 import subprocess
 import sys
 import tempfile
@@ -22,6 +23,55 @@ def setting(text, name):
     return found[0]
 
 
+def check_pins(text):
+    pins = (ROOT / "deploy/pins.sha256").read_text().splitlines()
+    for product, key, suffix in (("sweetty", "RELEASE_TAG", ".tar.gz"),
+                                 ("slotdeploy", "SLOTDEPLOY_VERSION", "")):
+        version = setting(text, key)
+        if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+            sys.exit(f"Invalid {key}. Use a pinned template release.")
+        for arch in ("amd64", "arm64"):
+            asset = f"{product}_{version[1:]}_linux_{arch}{suffix}"
+            rows = [fields for fields in map(str.split, pins) if fields[1:2] == [asset]]
+            if len(rows) != 1 or len(rows[0]) != 2 or not re.fullmatch("[0-9a-f]{64}", rows[0][0]):
+                sys.exit(f"Missing, invalid or ambiguous checksum for {asset}. Check deploy/pins.sha256.")
+
+
+def access():
+    # The generated file is data. Never source it or run a command from it.
+    if not OUT.exists():
+        sys.exit("No local setup found. Run make setup first.")
+    with os.fdopen(os.open(OUT, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)) as src:
+        info = os.fstat(src.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_size > 65536 or info.st_mode & 0o077:
+            sys.exit("Expected a private regular file from make setup with mode 0600.")
+        text = src.read()
+    address, port = setting(text, "OPERATOR_IP"), setting(text, "ADMIN_SSH_PORT")
+    profile, tag = setting(text, "SWEETTY_PROFILE"), setting(text, "RELEASE_TAG")
+    if (not re.fullmatch(r"[0-9.]+", address) or not re.fullmatch("[0-9]{1,5}", port)
+            or profile not in ("web", "edge", "infra", "legacy", "ftp", "full")
+            or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)
+            or setting(text, "PORTAL_PORT") != "8888" or setting(text, "DEPLOY_USER") != "deploy"
+            or setting(text, "TOPOLOGY") != "haproxy"):
+        sys.exit("Expected the management settings produced by make setup.")
+    env = dict(PATH=os.environ["PATH"], OPERATOR_IP=address, ADMIN_SSH_PORT=port,
+               SWEETTY_PROFILE=profile, TOPOLOGY="haproxy")
+    subprocess.run([sys.executable, str(ROOT / "provision/validate-network.py")], env=env, check=True)
+    keys = re.findall(r"^      ((?:ssh-|ecdsa-|sk-)[A-Za-z0-9@._+-]+ [A-Za-z0-9+/=]+)$", text, re.M)
+    if len(keys) != 1:
+        sys.exit("Expected one deploy public key from make setup.")
+    fingerprint = subprocess.check_output(["ssh-keygen", "-lf", "-"], text=True, input=keys[0]+"\n")
+    print(f"""Local setup only. Check the current host and release before connecting.
+Original release {tag} · {profile} · management from {address}
+Deploy key: {fingerprint.strip()}
+Replace HOST with your VM address. Verify its host key against the provider console.
+Use the matching SSH agent key or add -i <private-key> to ssh.
+ssh -p {port} deploy@HOST
+ssh -p {port} deploy@HOST 'cd sweetty-instance-template && make verify'
+ssh -p {port} -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8888:127.0.0.1:8888 deploy@HOST
+Open http://127.0.0.1:8888 inside the tunnel.""")
+
+
 def generate():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--operator-ip", help="IPv4 address you connect from")
@@ -29,13 +79,19 @@ def generate():
     parser.add_argument("--admin-port", type=int, help="override the randomized real SSH port")
     parser.add_argument("--profile", default="random",
                         choices="random web edge infra legacy ftp full".split())
+    parser.add_argument("--access", action="store_true", help="show saved management settings without creating a VM or file")
     args = parser.parse_args()
+    if args.access:
+        if len(sys.argv) != 2:
+            parser.error("--access reads the existing setup and accepts no overrides")
+        return access()
     if OUT.exists() or OUT.is_symlink():
-        sys.exit(f"Keeping the existing {OUT.name}. Move it somewhere private before running setup again.")
+        sys.exit(f"Keeping the existing {OUT.name}. Use make access for login instructions. Move it somewhere private before running setup again.")
 
     text = (ROOT / "cloud-init/user-data.yaml").read_text()
     if not re.fullmatch("[0-9a-f]{40}", setting(text, "PROVISION_SHA")):
         sys.exit("Use a template release with a reviewed provisioning SHA.")
+    check_pins(text)
     print("SweeTTY  /  new Ubuntu sensor", flush=True)
     print("This creates one private file. No VM is created or changed.", flush=True)
     address = args.operator_ip or input("Your management network's public IPv4 (the IP you connect FROM): ").strip()
@@ -101,12 +157,14 @@ def generate():
 4. Keep this tunnel open while using the dashboard.
    {client} -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8888:127.0.0.1:8888 deploy@HOST
    Open http://127.0.0.1:8888 and select JT Reveals. Preview the four cards
-   without adding any hits. Use the arrow keys or Next.
+   without adding any hits. Use the arrow keys or Next. Flip each to its B-side.
+   Run make access here to recover your SSH and tunnel commands later.
 5. Optional TRL soundcheck after reboot verification. Allow TCP 80 from {address}.
    Open http://HOST/.env.bak in another tab. Click View highlights, Download
    uncompressed, then Request remote control. Each page counts as one reveal.
    In JT Reveals, select By source. Justin’s backups should read 4/4 for your IP.
-   Select Latest and replay the final hit to see who is pulling the strings.
+   Open Top 10 and select JT reveals. Pick Play highlight to see who is pulling
+   the strings. One IP gets one spot. Latest in JT Reveals has all four hits.
 6. When ready, open only these {profile} decoy TCP ports to public traffic:
    {", ".join(ports)}
    Check that TCP 22 now reaches the decoy. Keep TCP {port} restricted to {address}.""")
@@ -120,4 +178,4 @@ if __name__ == "__main__":
     except (OSError, EOFError, UnicodeError) as error:
         sys.exit(f"Setup stopped: {error}")
     except subprocess.CalledProcessError:
-        sys.exit("Preflight failed. No user-data was written.")
+        sys.exit("Validation failed. No user-data was written.")

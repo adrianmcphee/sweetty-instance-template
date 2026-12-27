@@ -4,7 +4,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
-mkdir -p "${tmp}"/{cloud-init,scripts,provision}
+mkdir -p "${tmp}"/{cloud-init,scripts,provision,deploy}
+cp deploy/pins.sha256 "${tmp}/deploy/"
 cp scripts/setup.py "${tmp}/scripts/"
 cp cloud-init/user-data.yaml "${tmp}/cloud-init/"
 cp provision/{preflight.sh,validate-network.py,render-surface.sh} "${tmp}/provision/"
@@ -18,6 +19,20 @@ reject() {
 		exit 1
 	fi
 }
+access() { python3 scripts/setup.py --access "$@"; }
+reject_access() {
+	if access "$@" > recovery 2>&1 || grep -Fq 'deploy@HOST' recovery; then
+		echo "unexpected recovery output" >&2
+		exit 1
+	fi
+}
+reject_access
+cp deploy/pins.sha256 pins
+grep -v 'linux_arm64' pins > deploy/pins.sha256
+reject
+cat pins pins > deploy/pins.sha256
+reject
+cp pins deploy/pins.sha256
 reject --operator-ip '192.0.2.7/0'
 reject --operator-ip '203.0.113.10'
 reject --operator-ip '192.0.2.7"'
@@ -31,6 +46,9 @@ run --profile full --admin-port 61022 > commands
 grep -Fq 'ssh -i key -p 61022' commands
 grep -Fq 'make verify EXPECTED_TAG=' commands
 grep -Fq 'JT Reveals' commands
+grep -Fq 'B-side' commands
+grep -Fq 'Top 10' commands
+grep -Fq 'make access' commands
 grep -Fq '4/4 for your IP' commands
 grep -Fq 'Request remote control' commands
 grep -Fq 'without adding any hits' commands
@@ -43,12 +61,35 @@ grep -Fq "$(cut -d' ' -f1,2 key.pub)" "$out"
 if grep -Eq 'omitted-comment|REPLACE_WITH_|PRIVATE KEY' "$out"; then exit 1; fi
 python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).stat().st_mode & 0o777 == 0o600' "$out"
 cp "$out" before
+access > recovery
+grep -Fq 'ssh -p 61022 deploy@HOST' recovery
+grep -Fq '127.0.0.1:8888:127.0.0.1:8888' recovery
+grep -Fq "$(ssh-keygen -lf key.pub | awk '{print $2}')" recovery
+if grep -Fq "$(cut -d' ' -f2 key.pub)" recovery; then exit 1; fi
+cmp "$out" before
+reject_access --admin-port 2222
+chmod 0644 "$out"
+reject_access
+chmod 0600 "$out"
+sed 's/ADMIN_SSH_PORT="61022"/ADMIN_SSH_PORT="22"/' before > "$out"
+reject_access
+# A literal command substitution in a saved field must stay inert.
+# shellcheck disable=SC2016
+sed 's/ADMIN_SSH_PORT="61022"/ADMIN_SSH_PORT="$(touch ran)"/' before > "$out"
+reject_access
+[[ ! -e ran ]]
+rm "$out"
+ln -s ../before "$out"
+reject_access
+rm "$out"
+cp before "$out"
 if run >/dev/null 2>&1; then exit 1; fi
 cmp "$out" before
 mv "$out" fixed.yaml
 printf '192.0.2.8\nkey.pub\n' | python3 scripts/setup.py > commands
 grep -Eq 'ADMIN_SSH_PORT="[1-9][0-9]{3}"' "$out"
 grep -Eq 'SWEETTY_PROFILE="(web|edge|infra|legacy|ftp)"' "$out"
+access > recovery
 profile="$(sed -n 's/^ *SWEETTY_PROFILE="\([a-z]*\)"$/\1/p' "$out")"
 ports="$(SWEETTY_PROFILE="$profile" provision/render-surface.sh ports)"
 grep -Fq "${ports// /, }" commands
