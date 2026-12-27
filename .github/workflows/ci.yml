@@ -18,7 +18,7 @@ jobs:
       - name: Install validators
         run: |
           sudo apt-get update
-          sudo apt-get install -y shellcheck nftables haproxy
+          sudo apt-get install -y shellcheck nftables haproxy jq
       - name: Em dash, shellcheck, HAProxy, and surface config
         run: make check-emdash lint preflight-check haproxy-check surface-check
       - name: Systemd hardening and firewall egress-deny assertions

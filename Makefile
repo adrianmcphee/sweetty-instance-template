@@ -34,7 +34,7 @@ check-emdash: ## Fail if an em dash appears in any tracked file
 .PHONY: lint
 lint: ## Shellcheck the scripts when shellcheck is installed
 	@if command -v shellcheck >/dev/null 2>&1; then \
-		shellcheck bootstrap.sh scripts/check-setup.sh scripts/check-preflight.sh scripts/verify-instance.sh provision/preflight.sh provision/provision.sh provision/render-nftables.sh provision/render-surface.sh deploy/deploy.sh deploy/verify-asset.sh scripts/check-hardening.sh scripts/check-egress.sh scripts/check-surface.sh; \
+		shellcheck bootstrap.sh scripts/check-verification.sh scripts/check-setup.sh scripts/check-preflight.sh scripts/verify-instance.sh provision/preflight.sh provision/provision.sh provision/render-nftables.sh provision/render-surface.sh deploy/deploy.sh deploy/verify-asset.sh scripts/check-hardening.sh scripts/check-egress.sh scripts/check-surface.sh; \
 	else \
 		echo "shellcheck not installed; skipping (CI runs it)"; \
 	fi
@@ -43,6 +43,7 @@ lint: ## Shellcheck the scripts when shellcheck is installed
 preflight-check: ## Check key, pin, operator and port validation
 	@scripts/check-preflight.sh
 	@scripts/check-setup.sh
+	@scripts/check-verification.sh
 
 .PHONY: hardening-check
 hardening-check: ## Assert the systemd units keep their hardening directives
@@ -89,6 +90,7 @@ provision: ## Provision the host (run ON the host, as root)
 deploy: ## Deploy a pinned release: make deploy TAG=v0.3.0
 	@test -n "$(TAG)" || { echo "set TAG=vX.Y.Z (never 'latest')"; exit 1; }
 	deploy/deploy.sh $(TAG)
+	@INSTANCE_ENV="$(ENV_FILE)" EXPECTED_TAG="$(TAG)" scripts/verify-instance.sh
 
 .PHONY: verify
 verify: ## Verify the active slot and the public and backend service layout
@@ -97,6 +99,7 @@ verify: ## Verify the active slot and the public and backend service layout
 .PHONY: rollback
 rollback: ## Roll back to the previously active slot
 	slotdeploy rollback --config $(SLOTDEPLOY_CONFIG)
+	@INSTANCE_ENV="$(ENV_FILE)" scripts/verify-instance.sh
 
 .PHONY: status
 status: ## Show the active slot and deployed release

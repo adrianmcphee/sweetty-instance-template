@@ -226,24 +226,20 @@ log "slotdeploy"
 # open, before the firewall step below.
 SLOTDEPLOY_REPO="${SLOTDEPLOY_REPO:-adrianmcphee/slotdeploy}"
 SLOTDEPLOY_VERSION="${SLOTDEPLOY_VERSION:-v0.1.0}"
-if ! command -v slotdeploy >/dev/null 2>&1; then
-	case "$(uname -m)" in
-	x86_64 | amd64) sd_arch="amd64" ;;
-	aarch64 | arm64) sd_arch="arm64" ;;
-	*) echo "unsupported arch for slotdeploy: $(uname -m)" >&2; exit 1 ;;
-	esac
-	sd_asset="slotdeploy_${SLOTDEPLOY_VERSION#v}_linux_${sd_arch}"
-	sd_base="https://github.com/${SLOTDEPLOY_REPO}/releases/download/${SLOTDEPLOY_VERSION}"
-	sd_tmp="$(mktemp -d)"
-	curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 "${sd_base}/${sd_asset}" -o "${sd_tmp}/${sd_asset}"
-	curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 "${sd_base}/checksums.txt" -o "${sd_tmp}/checksums.txt"
-	"${REPO_ROOT}/deploy/verify-asset.sh" "${sd_tmp}/${sd_asset}" "${sd_tmp}/checksums.txt"
-	install -m 0755 -o root -g root "${sd_tmp}/${sd_asset}" /usr/local/bin/slotdeploy
-	rm -rf "${sd_tmp}"
-	echo "installed slotdeploy ${SLOTDEPLOY_VERSION} to /usr/local/bin/slotdeploy"
-else
-	echo "slotdeploy already present: $(command -v slotdeploy)"
-fi
+case "$(uname -m)" in
+x86_64 | amd64) sd_arch="amd64" ;;
+aarch64 | arm64) sd_arch="arm64" ;;
+*) echo "unsupported arch for slotdeploy: $(uname -m)" >&2; exit 1 ;;
+esac
+sd_asset="slotdeploy_${SLOTDEPLOY_VERSION#v}_linux_${sd_arch}"
+sd_base="https://github.com/${SLOTDEPLOY_REPO}/releases/download/${SLOTDEPLOY_VERSION}"
+sd_tmp="$(mktemp -d)"
+curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 "${sd_base}/${sd_asset}" -o "${sd_tmp}/${sd_asset}"
+curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 "${sd_base}/checksums.txt" -o "${sd_tmp}/checksums.txt"
+"${REPO_ROOT}/deploy/verify-asset.sh" "${sd_tmp}/${sd_asset}" "${sd_tmp}/checksums.txt"
+install -m 0755 -o root -g root "${sd_tmp}/${sd_asset}" /usr/local/bin/slotdeploy
+rm -rf "${sd_tmp}"
+echo "installed slotdeploy ${SLOTDEPLOY_VERSION} to /usr/local/bin/slotdeploy"
 
 # ---------------------------------------------------------------------------
 log "HAProxy edge"
@@ -383,8 +379,13 @@ if [[ -f "${REPO_ROOT}/ids/auditd/sweetty.rules" ]]; then
 	SWEETTY_UID="$(id -u "${SWEETTY_USER}")"
 	sed "s/__SWEETTY_UID__/${SWEETTY_UID}/g" "${REPO_ROOT}/ids/auditd/sweetty.rules" \
 		> /etc/audit/rules.d/sweetty.rules
-	augenrules --load || systemctl restart auditd || true
-	echo "auditd rules loaded"
+	systemctl enable --now auditd
+	augenrules --load
+	loaded_rules="$(auditctl -l)"
+	for key in sweetty_exec sweetty_connect sweetty_tamper; do
+		grep -Fq "${key}" <<<"${loaded_rules}" || { echo "auditd missing ${key}" >&2; exit 1; }
+	done
+	echo "auditd rules verified"
 fi
 if [[ -f "${REPO_ROOT}/ids/osquery/osquery.conf" ]] && command -v osqueryd >/dev/null 2>&1; then
 	install -d -m 0755 /etc/osquery /etc/osquery/packs

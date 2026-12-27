@@ -1,0 +1,48 @@
+#!/usr/bin/env bash
+# Exercise the read-only post-boot checks against synthetic system state.
+set -euo pipefail
+cd "$(dirname "${BASH_SOURCE[0]}")/.."
+tmp="$(mktemp -d)"
+trap 'rm -rf "${tmp}"' EXIT
+export INSTANCE_ENV="${tmp}/test.env" EXPECTED_TAG=v1.2.3
+printf 'INSTALL_DIR="%s"\nADMIN_SSH_PORT=61022\nSWEETTY_PROFILE=web\nPORTAL_PORT=8888\nTOPOLOGY=haproxy\n' "${tmp}" >"${INSTANCE_ENV}"
+echo green > "${tmp}/.active-slot"
+SWEETTY_PROFILE=web TOPOLOGY=haproxy provision/render-surface.sh config |
+	jq '{surface:[.listeners[] + {listening:true}], version:"v1.2.3"}' >"${tmp}/overview"
+cat >"${tmp}/systemctl" <<'STUB'
+#!/usr/bin/env bash
+case "$3" in
+sweetty-blue.service) [[ "${FAULT:-}" == standby && "$1" == is-enabled ]];;
+sweetty-hapwatch.service) [[ "${FAULT:-}" != watcher || "$1" != is-enabled ]];;
+auditd) [[ "${FAULT:-}" != audit ]];;
+*) exit 0;;
+esac
+STUB
+cat >"${tmp}/ss" <<'STUB'
+#!/usr/bin/env bash
+port="${3##*:}"
+echo "LISTEN 0 128 127.0.0.1:$port 0.0.0.0:*"
+if [[ "${FAULT:-}" == "$port" ]]; then echo "LISTEN 0 128 [::]:$port [::]:*"; fi
+STUB
+cat >"${tmp}/curl" <<'STUB'
+#!/usr/bin/env bash
+case "$*" in
+*/dashboard/overview*) cat "${INSTANCE_ENV%/*}/overview";;
+*console/haproxy*) exit 0;;
+*) echo 200;;
+esac
+STUB
+chmod +x "${tmp}/systemctl" "${tmp}/ss" "${tmp}/curl"
+export PATH="${tmp}:${PATH}"
+scripts/verify-instance.sh >/dev/null
+for fault in standby watcher audit 8888 19000 10022 10080; do
+	if FAULT="${fault}" scripts/verify-instance.sh >/dev/null 2>&1; then
+		echo "unexpected success with fault ${fault}" >&2
+		exit 1
+	fi
+done
+if EXPECTED_TAG=v0.0.0 scripts/verify-instance.sh >/dev/null 2>&1; then
+	echo "unexpected success with wrong version" >&2
+	exit 1
+fi
+echo "verification: refused exposed private sockets, invalid boot state and wrong release"

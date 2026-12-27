@@ -12,20 +12,42 @@ export SWEETTY_PROFILE TOPOLOGY PORTAL_PORT
 active="$(cat "${INSTALL_DIR:-/opt/sweetty}/.active-slot")"
 [[ "${active}" == blue || "${active}" == green ]] || { echo "invalid active slot" >&2; exit 1; }
 slot="sweetty-${active}.service"
-units=(nftables ssh "${slot}")
+standby=sweetty-blue.service
+if [[ "${active}" == blue ]]; then standby=sweetty-green.service; fi
+if systemctl is-active --quiet "${standby}" || systemctl is-enabled --quiet "${standby}"; then
+	echo "standby must be stopped and disabled at boot: ${standby}" >&2
+	exit 1
+fi
+units=(nftables auditd ssh "${slot}")
+boot=(nftables auditd "${slot}")
 if [[ "${TOPOLOGY:-haproxy}" == haproxy ]]; then
 	units+=(haproxy sweetty-hapwatch.service)
+	boot+=(haproxy sweetty-hapwatch.service)
 fi
 for unit in "${units[@]}"; do
 	systemctl is-active --quiet "${unit}" || { echo "inactive: ${unit}" >&2; exit 1; }
 done
-for unit in nftables "${slot}"; do
+for unit in "${boot[@]}"; do
 	systemctl is-enabled --quiet "${unit}" || { echo "disabled at boot: ${unit}" >&2; exit 1; }
 done
 bound() {
 	ss -H -ltn "sport = :$1" | grep -q . || { echo "missing listener on $1" >&2; exit 1; }
 }
+private_listener() {
+	# Check every matching socket. A successful local request cannot prove
+	# that a second socket is not also bound to a public interface.
+	ss -H -ltn "sport = :$1" | awk -v expected="127.0.0.1:$1" '
+		$4 != expected { bad=1 }
+		END { exit (NR == 0 || bad) }
+	' || { echo "expected loopback-only listener on $1" >&2; exit 1; }
+}
 bound "${ADMIN_SSH_PORT}"
+private_listener "${PORTAL_PORT:-8888}"
+if [[ "${TOPOLOGY:-haproxy}" == haproxy ]]; then
+	private_listener 19000
+	backends="$("${root}/provision/render-surface.sh" backend-ports)"
+	for p in ${backends}; do private_listener "${p}"; done
+fi
 expected="$("${root}/provision/render-surface.sh" config)"
 ports="$("${root}/provision/render-surface.sh" ports)"
 for p in ${ports}; do bound "${p}"; done
@@ -43,5 +65,5 @@ if [[ "${TOPOLOGY:-haproxy}" == haproxy ]]; then
 fi
 code="$(curl --noproxy '*' -sS -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:80/)"
 [[ "${code}" == 200 ]] || { echo "HTTP edge returned ${code}" >&2; exit 1; }
-echo "Verified ${slot}, firewall, SSH, HTTP edge and dashboard"
+echo "Verified ${slot}, firewall, auditd, SSH, HTTP edge and private listeners"
 jq '{version, versions, listeners: [.surface[] | {public_port,protocol,listening}]}' <<<"${overview}"

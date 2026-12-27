@@ -73,8 +73,8 @@ if command -v gh >/dev/null 2>&1; then
 		--pattern "${ASSET}" --pattern "checksums.txt" --dir "${WORK}"
 else
 	base="https://github.com/${SWEETTY_REPO}/releases/download/${TAG}"
-	curl -fsSL "${base}/${ASSET}" -o "${WORK}/${ASSET}"
-	curl -fsSL "${base}/checksums.txt" -o "${WORK}/checksums.txt"
+	curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 "${base}/${ASSET}" -o "${WORK}/${ASSET}"
+	curl -fsSL --retry 3 --connect-timeout 10 --max-time 120 "${base}/checksums.txt" -o "${WORK}/checksums.txt"
 fi
 
 echo "=== Verifying checksum ==="
