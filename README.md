@@ -21,19 +21,24 @@ make setup
 2. Create a fresh isolated **Ubuntu 24.04 LTS** server with a provider console.
    Paste the entire generated `cloud-init/user-data.local.yaml` in the provider's
    user-data field. The file is private, ignored by Git and never overwritten.
-   Keep the management port restricted to your IPv4. With a provider firewall,
-   restrict port 22 to the operator during first boot. Only open the chosen
-   decoy ports to public traffic after verification. Never expose the dashboard.
+   Set the provider firewall before boot. Allow only the printed management
+   port from your IPv4. Keep every decoy port closed, including TCP 22, until
+   you verify the reboot. Keep the dashboard private.
 3. Wait for `bootstrap: complete` on the console. Check the SSH host key there,
    substitute the VM address for `HOST` in the printed commands, and run the
    verification command. Reboot once and repeat it. Start the printed tunnel and
    open [the dashboard](http://127.0.0.1:8888).
 
-**First encore.** Open `http://HOST/.env.bak` on the decoy port from your own
-browser. Check the **JT Reveals** tab for your IP, the backup path and
-the replay. Choose **View highlights** for a trip to Justin’s hairdresser in 1999.
-Each page counts as a real hit. Open **Live feed**, select **JT** and choose
-**Follow** on your own row to watch the visits arrive.
+**Justin’s TRL soundcheck.** After verifying the reboot, allow your own IP to
+reach decoy TCP 80. Open `http://HOST/.env.bak` in a second tab. Choose
+**View highlights**, **Download uncompressed**, then **Restore original roots**.
+Each page counts as a hit. In **JT Reveals**, choose **By source** to check
+your IP reached **4/4**. Switch to **Latest** for the replays. In **Live feed**,
+select **JT** and **Follow** on your row to watch new visits arrive.
+
+When ready, open only the printed decoy ports to public traffic. Keep management
+restricted to your IPv4. Terraform users can run the optional soundcheck
+after the [second firewall apply](terraform/README.md#use) opens the decoys.
 
 If verification fails, keep the console open and inspect
 `/var/log/cloud-init-output.log` and `/root/sweetty-access.txt`. A login on port
@@ -121,7 +126,7 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.28`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.29`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
@@ -405,7 +410,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.28
+deploy/deploy.sh v0.3.29
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the

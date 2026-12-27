@@ -101,12 +101,13 @@ def generate():
 4. Keep this tunnel open while using the dashboard.
    {client} -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8888:127.0.0.1:8888 deploy@HOST
    Open http://127.0.0.1:8888 and select JT Reveals.
-5. After verification, the {profile} profile uses these public decoy TCP ports:
+5. Optional TRL soundcheck after reboot verification. Allow TCP 80 from {address}.
+   Open http://HOST/.env.bak in another tab. Click View highlights, Download
+   uncompressed, then Restore original roots. Each page counts as one reveal.
+   In JT Reveals, select By source. Justin’s backups should read 4/4 for your IP.
+6. When ready, open only these {profile} decoy TCP ports to public traffic:
    {", ".join(ports)}
-   Check that TCP 22 now reaches the decoy. Keep TCP {port} restricted to {address}.
-
-Optional soundcheck: open http://HOST/.env.bak in a separate tab and click
-View highlights. Each page counts as one reveal. Justin’s ready for TRL.""")
+   Check that TCP 22 now reaches the decoy. Keep TCP {port} restricted to {address}.""")
     if not identity:
         print("If the matching key is outside your SSH agent, add -i <private-key> to each SSH command.")
 

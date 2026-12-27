@@ -31,6 +31,8 @@ run --profile full --admin-port 61022 > commands
 grep -Fq 'ssh -i key -p 61022' commands
 grep -Fq 'make verify EXPECTED_TAG=' commands
 grep -Fq 'JT Reveals' commands
+grep -Fq '4/4 for your IP' commands
+grep -Fq 'Allow TCP 80 from 192.0.2.7' commands
 grep -Fq '21, 22, 23, 80, 443, 2323, 3306, 2375, 5555, 6379, 8080' commands
 grep -Fq 'SWEETTY_PROFILE="full"' "$out"
 grep -Fq 'OPERATOR_IP="192.0.2.7"' "$out"
