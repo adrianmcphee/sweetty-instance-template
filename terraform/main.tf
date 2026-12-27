@@ -34,9 +34,16 @@ locals {
     "/(?m)^      OPERATOR_IP=.*$/", "      OPERATOR_IP=\"${var.operator_cidr}\""),
     "/(?m)^      ADMIN_SSH_PORT=.*$/", "      ADMIN_SSH_PORT=\"${var.admin_ssh_port}\""
   )
-  portal_port = regex("(?m)^      PORTAL_PORT=\"([0-9]+)\"$", local.user_data)[0]
-  # The host firewall selects the active subset once the random profile resolves.
-  service_ports = ["21", "22", "23", "80", "443", "2323", "2375", "3306", "5555", "6379", "8080"]
+  portal_port   = regex("(?m)^      PORTAL_PORT=\"([0-9]+)\"$", local.user_data)[0]
+  profile       = regex("(?m)^      SWEETTY_PROFILE=\"([a-z]+)\"$", local.user_data)[0]
+  profiles      = jsondecode(file("${path.module}/ports.json"))
+  service_ports = try(tolist(local.profiles[local.profile]), tolist([]))
+  backend_ports = [for port in local.service_ports : tostring(tonumber(port) + 10000)]
+  public_ports  = var.expose_decoys ? toset(local.service_ports) : toset([])
+}
+
+resource "digitalocean_tag" "perimeter" {
+  name = "${var.hostname}-perimeter"
 }
 
 resource "digitalocean_droplet" "sweetty" {
@@ -49,23 +56,24 @@ resource "digitalocean_droplet" "sweetty" {
 
   lifecycle {
     precondition {
-      condition     = !contains(local.service_ports, var.admin_ssh_port) && !strcontains(local.user_data, "REPLACE_WITH_")
-      error_message = "Supply the reviewed provisioning commit and deploy public key, and keep SSH separate from service ports."
+      condition     = length(local.service_ports) > 0 && !contains(concat(local.service_ports, local.backend_ports, [local.portal_port, "19000"]), var.admin_ssh_port) && !strcontains(local.user_data, "REPLACE_WITH_")
+      error_message = "Use make setup to choose a concrete profile and public key. Reserve separate management, dashboard and service ports."
     }
   }
 
   # A honeypot is a box you are prepared to lose. Keep it isolated and tagged so
   # it never gets mistaken for something that serves real traffic.
-  tags = ["sweetty", "honeypot", "isolated"]
+  tags       = ["sweetty", "honeypot", "isolated", digitalocean_tag.perimeter.name]
+  depends_on = [digitalocean_firewall.sweetty]
 }
 
 resource "digitalocean_firewall" "sweetty" {
-  name        = "${var.hostname}-fw"
-  droplet_ids = [digitalocean_droplet.sweetty.id]
+  name = "${var.hostname}-fw"
+  tags = [digitalocean_tag.perimeter.name]
 
-  # The attack surface: open to the world. This is the product.
+  # Keep the decoys private until the operator verifies the first reboot.
   dynamic "inbound_rule" {
-    for_each = local.service_ports
+    for_each = local.public_ports
     content {
       protocol         = "tcp"
       port_range       = inbound_rule.value

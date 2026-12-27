@@ -97,6 +97,13 @@ for profile in "${profiles[@]}"; do
 	public_ports_csv="$(TOPOLOGY=haproxy SWEETTY_PROFILE="${profile}" "${SURFACE}" ports-csv)"
 
 	assert_ports_policy "${profile}" "${public_ports}"
+	python3 - "${REPO_ROOT}/terraform/ports.json" "${profile}" "${public_ports}" <<'PYTHON'
+import json
+import sys
+with open(sys.argv[1]) as ports:
+    if json.load(ports)[sys.argv[2]] != sys.argv[3].split():
+        sys.exit("provider firewall differs from the selected profile")
+PYTHON
 
 	direct_config="${tmp}/${profile}.direct.json"
 	haproxy_config="${tmp}/${profile}.haproxy.json"

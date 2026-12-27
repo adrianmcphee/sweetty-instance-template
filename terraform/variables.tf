@@ -52,3 +52,9 @@ variable "log_port" {
   type        = string
   default     = "6514"
 }
+
+variable "expose_decoys" {
+  description = "Open only the selected profile after verifying the first boot and reboot."
+  type        = bool
+  default     = false
+}

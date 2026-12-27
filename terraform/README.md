@@ -22,10 +22,19 @@ terraform apply
 
 Terraform takes `operator_cidr` and `admin_ssh_port` from the variables and
 uses them for both cloud-init and the cloud firewall. These two settings
-override the wizard. Use the SSH port and tunnel from Terraform outputs. The provider permits
-the union of service ports. The host opens only its chosen profile. Check the
-plan for the intended management address and port before applying. After boot
-use the `admin_ssh` output and follow the reboot checks in the main README.
+override the wizard. Use a unique hostname for each sensor so the perimeter
+tag belongs to that instance. Terraform creates the tag and firewall before
+the droplet. Only the operator can reach SSH during setup.
+
+1. Leave `expose_decoys = false` for the first apply. Use the SSH port and
+   tunnel from Terraform outputs. Check the first boot and reboot as in the
+   main README.
+2. Set `expose_decoys = true` in your private variables file. Confirm the
+   plan adds only the TCP ports printed by the wizard, then apply again.
+   Check `public_decoy_ports` against those ports. Port 22 belongs to the decoy.
+3. For an existing installation, review the plan before applying. The default
+   closes public decoys. Changing droplet user-data can cause replacement.
+   An older user-data file with `random` needs a concrete profile.
 
 ## Two firewalls, on purpose
 

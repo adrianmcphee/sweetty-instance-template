@@ -30,6 +30,8 @@ reject --key two.pub
 run --profile full --admin-port 61022 > commands
 grep -Fq 'ssh -i key -p 61022' commands
 grep -Fq 'make verify EXPECTED_TAG=' commands
+grep -Fq 'JT Reveals' commands
+grep -Fq '21, 22, 23, 80, 443, 2323, 3306, 2375, 5555, 6379, 8080' commands
 grep -Fq 'SWEETTY_PROFILE="full"' "$out"
 grep -Fq 'OPERATOR_IP="192.0.2.7"' "$out"
 grep -Eq 'PROVISION_SHA="[0-9a-f]{40}"' "$out"
@@ -40,7 +42,10 @@ cp "$out" before
 if run >/dev/null 2>&1; then exit 1; fi
 cmp "$out" before
 mv "$out" fixed.yaml
-printf '192.0.2.8\nkey.pub\n' | python3 scripts/setup.py >/dev/null
+printf '192.0.2.8\nkey.pub\n' | python3 scripts/setup.py > commands
 grep -Eq 'ADMIN_SSH_PORT="[1-9][0-9]{3}"' "$out"
-grep -Fq 'SWEETTY_PROFILE="random"' "$out"
+grep -Eq 'SWEETTY_PROFILE="(web|edge|infra|legacy|ftp)"' "$out"
+profile="$(sed -n 's/^ *SWEETTY_PROFILE="\([a-z]*\)"$/\1/p' "$out")"
+ports="$(SWEETTY_PROFILE="$profile" provision/render-surface.sh ports)"
+grep -Fq "${ports// /, }" commands
 echo "setup: guided and explicit input, permissions, rejection and overwrite checks passed"

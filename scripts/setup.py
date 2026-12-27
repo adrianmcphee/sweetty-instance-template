@@ -58,7 +58,14 @@ def generate():
     port = args.admin_port
     if port is None:
         port = secrets.choice([8001, 8008, 8081, 8083, 8091, 8181, 8200, 8443, 8800, 9080, 9443])
-    for name, value in (("OPERATOR_IP", address), ("ADMIN_SSH_PORT", port), ("SWEETTY_PROFILE", args.profile)):
+    # Resolve once so the operator knows the exact provider rules before boot.
+    surface = str(ROOT / "provision/render-surface.sh")
+    clean = dict(PATH=os.environ["PATH"], TOPOLOGY="haproxy")
+    profile = subprocess.check_output([surface, "profile"], text=True,
+                                      env=dict(clean, SWEETTY_PROFILE=args.profile)).strip()
+    ports = subprocess.check_output([surface, "ports"], text=True,
+                                    env=dict(clean, SWEETTY_PROFILE=profile)).split()
+    for name, value in (("OPERATOR_IP", address), ("ADMIN_SSH_PORT", port), ("SWEETTY_PROFILE", profile)):
         text = text.replace(f'      {name}="{setting(text, name)}"', f'      {name}="{value}"')
     marker = "      ssh-ed25519 AAAA_REPLACE_WITH_YOUR_DEPLOY_PUBLIC_KEY deploy@ci"
     if text.count(marker) != 1:
@@ -84,7 +91,8 @@ def generate():
     print(f"""
 1. Check the key fingerprint above. Paste {OUT.relative_to(ROOT)} into
    the user-data field of a fresh isolated Ubuntu 24.04 VM. Keep its console open.
-   Allow management TCP {port} only from {address}. Port 22 belongs to the decoy.
+   Allow management TCP {port} only from {address}. Keep public ports closed
+   during setup, including TCP 22. Leave TCP 8888 private at all times.
 2. Wait for bootstrap to complete. Replace HOST with the VM address and verify
    the SSH host key against the provider console before accepting it.
    {client} deploy@HOST 'cd sweetty-instance-template && make verify EXPECTED_TAG={tag}'
@@ -92,12 +100,15 @@ def generate():
    {client} deploy@HOST 'sudo systemctl reboot'
 4. Keep this tunnel open while using the dashboard.
    {client} -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8888:127.0.0.1:8888 deploy@HOST
-   Open http://127.0.0.1:8888 and select *NSYNC Reveals.
+   Open http://127.0.0.1:8888 and select JT Reveals.
+5. After verification, the {profile} profile uses these public decoy TCP ports:
+   {", ".join(ports)}
+   Check that TCP 22 now reaches the decoy. Keep TCP {port} restricted to {address}.
 
-Optional soundcheck: open http://HOST/.env.bak in a separate tab.
-This logs one hit from your own address. Who’s got root?""")
+Optional soundcheck: open http://HOST/.env.bak in a separate tab and click
+View highlights. Each page counts as one reveal. Justin’s ready for TRL.""")
     if not identity:
-        print("If the matching key is outside your SSH agent, add -i <private-key> to both commands.")
+        print("If the matching key is outside your SSH agent, add -i <private-key> to each SSH command.")
 
 
 if __name__ == "__main__":

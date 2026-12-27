@@ -11,3 +11,5 @@ ssh_key_fingerprints = ["aa:bb:cc:dd:ee:ff:00:11:22:33:44:55:66:77:88:99"]
 operator_cidr  = "203.0.113.10/32"
 admin_ssh_port = "61022"
 log_port       = "6514"
+# Change only after verifying the first boot and reboot over admin SSH.
+expose_decoys = false

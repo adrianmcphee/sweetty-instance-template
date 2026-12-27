@@ -17,3 +17,8 @@ output "portal_url" {
   description = "Open after starting the tunnel."
   value       = "http://localhost:8888"
 }
+
+output "public_decoy_ports" {
+  description = "Public TCP ports allowed by the provider firewall."
+  value       = local.public_ports
+}

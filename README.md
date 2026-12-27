@@ -16,8 +16,8 @@ make setup
 
 1. Enter **the public IPv4 you connect from** and the path to one SSH **public**
    key such as `~/.ssh/id_ed25519.pub`. Check the printed fingerprint. Keep the
-   matching private key on your computer. The wizard runs locally and shows
-   you the management port before you create the VM.
+   matching private key on your computer. The wizard picks a profile once and prints its exact decoy ports and
+   the separate management port before you create the VM.
 2. Create a fresh isolated **Ubuntu 24.04 LTS** server with a provider console.
    Paste the entire generated `cloud-init/user-data.local.yaml` in the provider's
    user-data field. The file is private, ignored by Git and never overwritten.
@@ -30,9 +30,10 @@ make setup
    open [the dashboard](http://127.0.0.1:8888).
 
 **First encore.** Open `http://HOST/.env.bak` on the decoy port from your own
-browser. Check the **\*NSYNC Reveals** tab for your IP, the backup path and
-the replay. This optional visit counts as a real hit. The database and ZIP
-backups have different punchlines.
+browser. Check the **JT Reveals** tab for your IP, the backup path and
+the replay. Choose **View highlights** for a trip to Justin’s hairdresser in 1999.
+Each page counts as a real hit. Open **Live feed**, select **JT** and choose
+**Follow** on your own row to watch the visits arrive.
 
 If verification fails, keep the console open and inspect
 `/var/log/cloud-init-output.log` and `/root/sweetty-access.txt`. A login on port
