@@ -29,11 +29,17 @@ make setup
    verification command. Reboot once and repeat it. Start the printed tunnel and
    open [the dashboard](http://127.0.0.1:8888).
 
-**Justin’s TRL soundcheck.** After verifying the reboot, allow your own IP to
+**Justin’s TRL soundcheck.** Open **JT Reveals** inside the tunnel. Preview
+the four fan club cards using the arrow keys or **Next**. This stays on the
+dashboard and adds no hits.
+
+For a real browser test after verifying the reboot, allow your own IP to
 reach decoy TCP 80. Open `http://HOST/.env.bak` in a second tab. Choose
-**View highlights**, **Download uncompressed**, then **Restore original roots**.
+**View highlights**, **Download uncompressed**, then **Request remote control**.
 Each page counts as a hit. In **JT Reveals**, choose **By source** to check
-your IP reached **4/4**. Switch to **Latest** for the replays. In **Live feed**,
+your IP reached **4/4**. A run in order within ten minutes also shows the elapsed
+time. In **Latest**, open **Replay** on the last hit to see who is pulling
+the strings. **Transcript** shows the request. In **Live feed**,
 select **JT** and **Follow** on your row to watch new visits arrive.
 
 When ready, open only the printed decoy ports to public traffic. Keep management
@@ -126,7 +132,7 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.29`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.30`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
@@ -189,7 +195,15 @@ Verification checks SSH, the active slot and its boot setting, nftables, all
 expected public sockets and the sensor's own listener results. It also checks
 HTTP through the edge and, when enabled, HAProxy, its stats and the flood
 watcher. Use `make verify EXPECTED_TAG=vX.Y.Z` to require a specific version.
-A failed check needs investigation before handing over the sensor.
+The root-owned check compares the current SweeTTY firewall table with its
+provisioned copy, ignoring counters and dynamic set members. It also checks
+that kernel auditing is locked and all three SweeTTY audit keys are present.
+Keep the provider firewall closed if any check fails. Investigate from the
+console. A change to the nftables output format may also require review.
+
+An older host needs its original verification scripts until re-provisioned.
+The new check requires the installed helper, its sudoers rule and the saved
+policy. Updating only the sensor does not install these files.
 
 ### Reach it afterward
 
@@ -410,7 +424,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.29
+deploy/deploy.sh v0.3.30
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the
