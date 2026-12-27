@@ -41,7 +41,9 @@ LockPersonality=yes
 RemoveIPC=yes
 UMask=0077
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+# The sensor calls seccomp(TSYNC) to add its own no-exec filter to every
+# thread. Without this one call systemd kills it at startup on Ubuntu 24.04.
+SystemCallFilter=@system-service seccomp
 SystemCallFilter=~@privileged @resources @obsolete @mount @reboot @swap
 
 # See sweetty-blue.service for the rationale. The slot binary that ExecStart runs

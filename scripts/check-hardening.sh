@@ -31,7 +31,8 @@ required=(
 	"MemoryDenyWriteExecute=yes"
 	"CapabilityBoundingSet=CAP_NET_BIND_SERVICE"
 	"SystemCallArchitectures=native"
-	"SystemCallFilter=@system-service"
+	"SystemCallFilter=@system-service seccomp"
+	"SystemCallFilter=~@privileged @resources @obsolete @mount @reboot @swap"
 )
 
 fail=0

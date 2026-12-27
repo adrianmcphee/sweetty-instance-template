@@ -50,7 +50,9 @@ LockPersonality=yes
 RemoveIPC=yes
 UMask=0077
 SystemCallArchitectures=native
-SystemCallFilter=@system-service
+# The sensor calls seccomp(TSYNC) to add its own no-exec filter to every
+# thread. Without this one call systemd kills it at startup on Ubuntu 24.04.
+SystemCallFilter=@system-service seccomp
 SystemCallFilter=~@privileged @resources @obsolete @mount @reboot @swap
 
 # Make the whole service-visible filesystem non-executable except this slot's own
