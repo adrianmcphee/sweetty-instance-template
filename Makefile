@@ -16,6 +16,10 @@ help: ## Show this help
 		| sort \
 		| awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-18s\033[0m %s\n", $$1, $$2}'
 
+.PHONY: setup
+setup: ## Generate private cloud-init user-data for a new Ubuntu VM
+	@python3 scripts/setup.py
+
 .PHONY: check
 check: check-emdash lint preflight-check hardening-check egress-check surface-check firewall-check haproxy-check ## Run every local gate (CI runs this)
 
@@ -30,7 +34,7 @@ check-emdash: ## Fail if an em dash appears in any tracked file
 .PHONY: lint
 lint: ## Shellcheck the scripts when shellcheck is installed
 	@if command -v shellcheck >/dev/null 2>&1; then \
-		shellcheck bootstrap.sh scripts/check-preflight.sh scripts/verify-instance.sh provision/preflight.sh provision/provision.sh provision/render-nftables.sh provision/render-surface.sh deploy/deploy.sh deploy/verify-asset.sh scripts/check-hardening.sh scripts/check-egress.sh scripts/check-surface.sh; \
+		shellcheck bootstrap.sh scripts/check-setup.sh scripts/check-preflight.sh scripts/verify-instance.sh provision/preflight.sh provision/provision.sh provision/render-nftables.sh provision/render-surface.sh deploy/deploy.sh deploy/verify-asset.sh scripts/check-hardening.sh scripts/check-egress.sh scripts/check-surface.sh; \
 	else \
 		echo "shellcheck not installed; skipping (CI runs it)"; \
 	fi
@@ -38,6 +42,7 @@ lint: ## Shellcheck the scripts when shellcheck is installed
 .PHONY: preflight-check
 preflight-check: ## Check key, pin, operator and port validation
 	@scripts/check-preflight.sh
+	@scripts/check-setup.sh
 
 .PHONY: hardening-check
 hardening-check: ## Assert the systemd units keep their hardening directives

@@ -32,7 +32,7 @@ write_files:
       # verifies it before running it as root, so a poisoned fetch cannot define your
       # perimeter. Use a reviewed, published commit with provision/preflight.sh.
       PROVISION_REPO="https://github.com/adrianmcphee/sweetty-instance-template.git"
-      PROVISION_SHA="REPLACE_WITH_REVIEWED_COMMIT_SHA"
+      PROVISION_SHA="31298d771b3b4c43c8659510761bad29f4f8cc69"
       SWEETTY_REPO="adrianmcphee/sweetty"
       RELEASE_TAG="v0.3.27"
       SWEETTY_USER="sweetty"

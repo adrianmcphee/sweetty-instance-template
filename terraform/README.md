@@ -15,14 +15,14 @@ cloud-init contract is provider-independent.
 cd terraform
 cp terraform.tfvars.example terraform.tfvars   # edit it (gitignored)
 export TF_VAR_do_token="dop_v1_..."            # keep the token out of files
-cp ../cloud-init/user-data.yaml ../cloud-init/user-data.local.yaml
-# Fill in the reviewed template commit, deploy public key and release tag in the copy.
+(cd .. && make setup)  # skip if you already generated user-data
 terraform init
 terraform apply
 ```
 
 Terraform takes `operator_cidr` and `admin_ssh_port` from the variables and
-uses them for both cloud-init and the cloud firewall. The provider permits
+uses them for both cloud-init and the cloud firewall. These two settings
+override the wizard. Use the SSH port and tunnel from Terraform outputs. The provider permits
 the union of service ports. The host opens only its chosen profile. Check the
 plan for the intended management address and port before applying. After boot
 use the `admin_ssh` output and follow the reboot checks in the main README.

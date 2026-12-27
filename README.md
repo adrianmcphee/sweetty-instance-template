@@ -1,30 +1,48 @@
 # sweetty-instance-template
 
-The deployment and provisioning side of [SweeTTY](https://github.com/adrianmcphee/sweetty),
-the multi-protocol honeypot. The product repo builds and ships the binary; this
-repo turns a fresh Ubuntu host into a hardened honeypot running a pinned release.
+Run [SweeTTY](https://github.com/adrianmcphee/sweetty) on a fresh isolated Ubuntu VM.
+The honeypot runs as an unprivileged user behind HAProxy. A separate SSH key
+opens the management tunnel to the private dashboard.
 
-The two are kept separate on purpose, so the honeypot and the way it is operated
-can evolve independently. Nothing in here belongs in the product, and nothing in
-the product hard-codes how it gets deployed.
+## Quick start
 
-In short:
+On your own computer, use Git, Make, Python 3, Bash and OpenSSH.
 
-- **The product** ([sweetty](https://github.com/adrianmcphee/sweetty)) builds the
-  honeypot binary and publishes it as a pinned release (`vX.Y.Z`).
-- **This repo** provisions a fresh Ubuntu host and deploys that pinned release into
-  a blue/green slot behind a hardened edge.
+```sh
+git clone https://github.com/adrianmcphee/sweetty-instance-template.git
+cd sweetty-instance-template
+make setup
+```
 
-This repo has two phases of use: you **provision a host once** from these files,
-then **deploy releases into it** as often as you like. Your per-box secrets (the
-operator address, the admin SSH port, the deploy keys) live in a gitignored
-`sweetty.instance.env` that never enters version control, so nothing box-specific
-belongs in the repo and you work from a plain clone. Provisioning copies these files
-onto the host, without their git history, and that on-host copy is where you run
-deploys and updates with `make deploy TAG=vX.Y.Z`. You never build or run the
-honeypot from your laptop; the host pulls a published release tag, verifies its
-checksum, and rolls it into the inactive slot. Initial setup and the deploy/rollback
-commands are below.
+1. Enter **the public IPv4 you connect from** and the path to one SSH **public**
+   key such as `~/.ssh/id_ed25519.pub`. Check the printed fingerprint. Keep the
+   matching private key on your computer. The wizard runs locally and shows
+   you the management port before you create the VM.
+2. Create a fresh isolated **Ubuntu 24.04 LTS** server with a provider console.
+   Paste the entire generated `cloud-init/user-data.local.yaml` in the provider's
+   user-data field. The file is private, ignored by Git and never overwritten.
+   Keep the management port restricted to your IPv4. With a provider firewall,
+   restrict port 22 to the operator during first boot. Only open the chosen
+   decoy ports to public traffic after verification. Never expose the dashboard.
+3. Wait for `bootstrap: complete` on the console. Check the SSH host key there,
+   substitute the VM address for `HOST` in the printed commands, and run the
+   verification command. Reboot once and repeat it. Start the printed tunnel and
+   open [the dashboard](http://127.0.0.1:8888).
+
+**First encore.** Open `http://HOST/.env.bak` on the decoy port from your own
+browser. Check the **\*NSYNC Reveals** tab for your IP, the backup path and
+the replay. This optional visit counts as a real hit. The database and ZIP
+backups have different punchlines.
+
+If verification fails, keep the console open and inspect
+`/var/log/cloud-init-output.log` and `/root/sweetty-access.txt`. A login on port
+22 after setup reaches the decoy. Use the printed management port. Do not
+open it to the world to troubleshoot.
+
+For repeatable inputs, use `python3 scripts/setup.py --help`. To manage a
+second VM, move the first user-data file somewhere private or use a separate
+checkout. To provision a host you already control, see [Path B](#path-b-over-ssh-for-a-host-you-already-have-root-on).
+Use [the deploy guide](deploy/README.md) for subsequent updates and rollback.
 
 ## Architecture at a glance
 
@@ -69,7 +87,7 @@ walkthrough is below.
 
 ### Before you start, you need three things
 
-- A **fresh Ubuntu host** (24.04 or 26.04 LTS, **x86_64**) on its own segment,
+- A **fresh Ubuntu host** (24.04 or 26.04 LTS, **x86_64 or arm64**) on its own segment,
   that exists only to be attacked. Nothing real should live near it.
 - The **public IP you connect from** (your laptop's egress address, e.g. what
   `curl ifconfig.me` shows). This becomes `OPERATOR_IP`, the only address allowed
@@ -92,7 +110,7 @@ with root privileges. Leave `LOG_ENDPOINT` empty for local storage or configure
 a real collector with authenticated TLS. Keep captures private and monitor disk
 space. The recording limits do not rotate the append-only event log.
 
-Then pick one path. Both end at the same hardened, running honeypot.
+Then pick one path. Both use the same bootstrap script as the guided installer.
 
 ### Path A: cloud-init (hands-off, best for a brand-new VM)
 
@@ -109,10 +127,9 @@ create the VM and never SSH in to set it up.
    provisioning.
 2. Copy `cloud-init/user-data.yaml` to the ignored `cloud-init/user-data.local.yaml`.
    Put those settings in the copy, paste exactly one OpenSSH **public** key into
-   `deploy.pub`, and set `PROVISION_SHA` to the full 40-character commit of a
-   reviewed, published template containing `provision/preflight.sh`. Check with
-   `git rev-parse HEAD` and `git show HEAD:provision/preflight.sh`. Uncommitted
-   changes are absent from this pin. First boot checks the fetched commit before
+   `deploy.pub`, and keep the bundled `PROVISION_SHA`. If you maintain a fork,
+   set it to the full 40-character commit of your reviewed, published
+   provisioning code and update `PROVISION_REPO`. First boot checks the fetched commit before
    running bootstrap. Use the provider console to read `/root/sweetty-access.txt`.
 3. Create the VM and paste that `user-data.local.yaml` into the provider's **Cloud-Init /
    User-Data** field. **That field is easy to leave blank, and if you do, nothing
