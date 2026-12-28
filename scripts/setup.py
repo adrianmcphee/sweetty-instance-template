@@ -164,6 +164,8 @@ def generate():
    Open http://HOST/.env.bak in another tab. Click View highlights, Download
    uncompressed, then Request remote control. Each page counts as one reveal.
    In JT Reveals, select By source. Justin’s backups should read 4/4 for your IP.
+   On the fourth card, choose Old message board in the same browser. In Fan club
+   look for an invitation and a first open. A fresh browser gets a 404 at /forum/.
    Open Top 10 and select JT reveals. Pick Play highlight to see who is pulling
    the strings. One IP gets one spot. Latest in JT Reveals has all four hits.
 6. When ready, open only these {profile} decoy TCP ports to public traffic:

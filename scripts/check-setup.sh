@@ -51,6 +51,8 @@ grep -Fq 'Top 10' commands
 grep -Fq 'make access' commands
 grep -Fq '4/4 for your IP' commands
 grep -Fq 'Request remote control' commands
+grep -Fq 'Old message board in the same browser' commands
+grep -Fq 'A fresh browser gets a 404 at /forum/' commands
 grep -Fq 'without adding any hits' commands
 grep -Fq 'Allow TCP 80 from 192.0.2.7' commands
 grep -Fq '21, 22, 23, 80, 443, 2323, 3306, 2375, 5555, 6379, 8080' commands
