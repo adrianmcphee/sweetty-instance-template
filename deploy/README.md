@@ -18,8 +18,10 @@ deploy/deploy.sh v0.3.0
 3. **Verify.** The archive must match exactly one entry in `checksums.txt`. For the
    bundled sensor and slotdeploy versions, the checksum must also match the
    reviewed copy in `deploy/pins.sha256`. Add both Linux architectures to this
-   file when updating the template. Other explicit deploy tags use the release
-   manifest alone.
+   file before changing the first-boot version. Bootstrap rejects a missing,
+   malformed or duplicate pin before modifying the host. A later manual upgrade
+   to an explicit tag without a bundled pin prints a warning and checks the
+   release manifest alone. An existing pin must always match.
 4. **Stage and install.** The verified binary is installed into the inactive
    slot (`/opt/sweetty/sweetty-blue` or `-green`) and the low-port capability is
    re-granted.

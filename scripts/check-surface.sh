@@ -11,7 +11,7 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/.." && pwd)"
 SURFACE="${REPO_ROOT}/provision/render-surface.sh"
 NFT="${REPO_ROOT}/provision/render-nftables.sh"
 EXAMPLE_ENV="${REPO_ROOT}/sweetty.instance.env.example"
-profiles=(web edge infra legacy ftp full)
+profiles=(web edge infra legacy ftp lab full)
 
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
@@ -70,6 +70,12 @@ if cfg.get("profile") != label.split()[0]:
     raise SystemExit(f"{label}: first-run persona profile does not match")
 listeners = cfg.get("listeners", [])
 got = [int(x["port"]) for x in listeners]
+styles = [x.get("persona") for x in listeners if x["protocol"] == "http"]
+if cfg["profile"] == "lab":
+    if styles != ["wordpress", "elasticsearch", "ollama"]:
+        raise SystemExit(f"{label}: missing API decoys")
+elif set(styles) & {"elasticsearch", "ollama"}:
+    raise SystemExit(f"{label}: unexpected API decoy")
 # Recording is on by default since sweetty v0.3.25 (quota-bound). An absent
 # record_dir resolves to "recordings" under the unit's WorkingDirectory, which
 # is /opt/sweetty/recordings in the provisioned, retention-managed directory.

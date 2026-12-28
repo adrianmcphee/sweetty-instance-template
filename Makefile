@@ -66,7 +66,7 @@ surface-check: ## Assert every service profile renders coherently
 firewall-check: ## Render and syntax-check the nftables ruleset (needs nft)
 	@if command -v nft >/dev/null 2>&1; then \
 		tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \
-		for profile in web edge infra legacy ftp full; do \
+		for profile in web edge infra legacy ftp lab full; do \
 			INSTANCE_ENV=sweetty.instance.env.example OUTPUT="$$tmp" SWEETTY_PROFILE=$$profile provision/render-nftables.sh && nft -c -f "$$tmp" || exit 1; \
 		done; \
 		echo "nftables rulesets are valid"; \
@@ -78,7 +78,7 @@ firewall-check: ## Render and syntax-check the nftables ruleset (needs nft)
 haproxy-check: ## Syntax-check the optional HAProxy config (needs haproxy)
 	@if command -v haproxy >/dev/null 2>&1; then \
 		tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \
-		for profile in web edge infra legacy ftp full; do \
+		for profile in web edge infra legacy ftp lab full; do \
 			SWEETTY_PROFILE=$$profile TOPOLOGY=haproxy provision/render-surface.sh haproxy > "$$tmp"; \
 			haproxy -c -f "$$tmp" || exit 1; \
 		done; \

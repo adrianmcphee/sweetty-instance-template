@@ -37,6 +37,7 @@ if [[ -f "${INSTANCE_ENV}" ]]; then
 	# shellcheck disable=SC1090
 	source "${INSTANCE_ENV}"
 fi
+"${SCRIPT_DIR}/verify-asset.sh" --check-profile "${SWEETTY_PROFILE:-random}" "${TAG}"
 SWEETTY_REPO="${SWEETTY_REPO:-adrianmcphee/sweetty}"
 INSTALL_DIR="${INSTALL_DIR:-/opt/sweetty}"
 SLOTDEPLOY_CONFIG="${SLOTDEPLOY_CONFIG:-${SCRIPT_DIR}/slotdeploy.yaml}"
@@ -78,7 +79,9 @@ else
 fi
 
 echo "=== Verifying checksum ==="
-"${SCRIPT_DIR}/verify-asset.sh" "${WORK}/${ASSET}" "${WORK}/checksums.txt"
+policy=()
+if [[ "${TAG}" != "${RELEASE_TAG:-}" ]]; then policy+=(--manual-upgrade); fi
+"${SCRIPT_DIR}/verify-asset.sh" "${WORK}/${ASSET}" "${WORK}/checksums.txt" "${policy[@]}"
 
 echo "=== Extracting binary ==="
 tar -xzf "${WORK}/${ASSET}" -C "${WORK}" --no-same-owner --no-same-permissions ./sweetty

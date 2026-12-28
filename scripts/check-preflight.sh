@@ -33,6 +33,12 @@ for bad in 'OPERATOR_IP=""' 'OPERATOR_IP="203.0.113.10"' 'OPERATOR_IP="192.0.2.8
 	'LOG_TRANSPORT="tlss"' 'LOG_ENDPOINT="logs.example.com:6514"' 'DNS_RESOLVERS="::1"'; do
 	reject "${bad}"
 done
+reject $'SWEETTY_PROFILE="lab"\nRELEASE_TAG="v0.3.31"'
+for version in v0.3.32 v0.3.100 v0.4.0 v1.0.0; do
+	deploy/verify-asset.sh --check-profile lab "$version"
+done
+reject 'RELEASE_TAG="v99.99.99"'
+reject 'SLOTDEPLOY_VERSION="v99.99.99"'
 DEPLOY_PUBKEY="${tmp}/missing" reject ""
 DEPLOY_PUBKEY="${tmp}/test" reject ""
 cat "${tmp}/test.pub" "${tmp}/test.pub" > "${tmp}/two"
@@ -52,6 +58,14 @@ if command -v sha256sum >/dev/null; then
 	(cd "${tmp}" && sha256sum asset > manifest && cp manifest deploy/pins.sha256)
 	verify=("${tmp}/deploy/verify-asset.sh" "${tmp}/asset" "${tmp}/manifest")
 	"${verify[@]}"
+	: > "${tmp}/deploy/pins.sha256"
+	if "${verify[@]}" 2>/dev/null; then exit 1; fi
+	"${verify[@]}" --manual-upgrade 2>/dev/null
+	cat "${tmp}/manifest" "${tmp}/manifest" > "${tmp}/deploy/pins.sha256"
+	if "${verify[@]}" --manual-upgrade 2>/dev/null; then exit 1; fi
+	sed 's/$/ extra/' "${tmp}/manifest" > "${tmp}/deploy/pins.sha256"
+	if "${verify[@]}" 2>/dev/null; then exit 1; fi
+	cp "${tmp}/manifest" "${tmp}/deploy/pins.sha256"
 	printf bad > "${tmp}/asset"
 	if "${verify[@]}" 2>/dev/null; then exit 1; fi
 	(cd "${tmp}" && sha256sum asset > manifest)

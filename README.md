@@ -144,7 +144,7 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.31`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.32`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
@@ -362,7 +362,21 @@ sweetty-instance-template/
 for a fleet: provisioning resolves it once and appends the concrete profile to
 the instance env, so one box stays stable while different boxes do not all look
 the same. `infra` exposes MySQL, Docker, and Redis, `legacy` exposes ADB, and `full`
-exposes every service only when you deliberately want a test or demo sensor.
+combines the classic services for a test or demo sensor.
+
+Run `python3 scripts/setup.py --profile lab` for the opt-in archive. Use SweeTTY
+`v0.3.32` or later. This profile exposes fake SSH on 22, WordPress with the
+Just Justin forum on 80, a simulated Elasticsearch archive on 9200 and a
+simulated Ollama endpoint on 11434. Neither API connects to a real service.
+The other profiles leave those two ports closed. Verification reads the two
+metadata responses and checks the private sockets. These reads appear in
+Recon. They do not trigger JT reveals.
+
+In the tunneled dashboard, choose **Fan club** and **Preview 1999 board** to
+read the messages or play the game without sending visitor activity. Open
+`/forum/` on the decoy web server to try a real post. Visitor text is private
+to that browser and source IP on the board. The dashboard, logs and recordings
+can contain that text. Keep them private.
 
 A profile only serves what the pinned `RELEASE_TAG` binary implements. mysql,
 docker, redis, and adb landed after `v0.3.20`; pinning an older release with a
@@ -436,7 +450,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.31
+deploy/deploy.sh v0.3.32
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the

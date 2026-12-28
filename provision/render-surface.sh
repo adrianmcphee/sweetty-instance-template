@@ -15,7 +15,7 @@ profile="${SWEETTY_PROFILE:-web}"
 topology="${TOPOLOGY:-haproxy}"
 portal_port="${PORTAL_PORT:-8888}"
 
-profiles=(web edge infra legacy ftp full)
+profiles=(web edge infra legacy ftp lab full)
 random_profiles=(web edge infra legacy ftp)
 
 pick_profile() {
@@ -93,6 +93,14 @@ EOF
 21 ftp -
 22 ssh -
 80 http nginx-static
+EOF
+		;;
+	lab)
+		cat <<'EOF'
+22 ssh -
+80 http wordpress
+9200 http elasticsearch
+11434 http ollama
 EOF
 		;;
 	full)

@@ -5,7 +5,7 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 mkdir -p "${tmp}"/{cloud-init,scripts,provision,deploy}
-cp deploy/pins.sha256 "${tmp}/deploy/"
+cp deploy/pins.sha256 deploy/verify-asset.sh "${tmp}/deploy/"
 cp scripts/setup.py "${tmp}/scripts/"
 cp cloud-init/user-data.yaml "${tmp}/cloud-init/"
 cp provision/{preflight.sh,validate-network.py,render-surface.sh} "${tmp}/provision/"

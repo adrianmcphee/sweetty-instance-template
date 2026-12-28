@@ -9,6 +9,12 @@ source "${INSTANCE_ENV}"
 
 [[ "${RELEASE_TAG:-}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "pin RELEASE_TAG to vX.Y.Z" >&2; exit 1; }
 [[ "${SLOTDEPLOY_VERSION:-v0.1.0}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "pin SLOTDEPLOY_VERSION to vX.Y.Z" >&2; exit 1; }
+"${dir}/../deploy/verify-asset.sh" --check-profile "${SWEETTY_PROFILE:-random}" "${RELEASE_TAG}"
+sd_tag="${SLOTDEPLOY_VERSION:-v0.1.0}"
+for cpu in amd64 arm64; do
+	"${dir}/../deploy/verify-asset.sh" --check-pin "sweetty_${RELEASE_TAG#v}_linux_${cpu}.tar.gz"
+	"${dir}/../deploy/verify-asset.sh" --check-pin "slotdeploy_${sd_tag#v}_linux_${cpu}"
+done
 [[ "${SWEETTY_USER:-sweetty}" == sweetty && "${INSTALL_DIR:-/opt/sweetty}" == /opt/sweetty ]] ||
 	{ echo "slot units require sweetty and /opt/sweetty" >&2; exit 1; }
 [[ "${DEPLOY_USER:-deploy}" =~ ^[a-z_][a-z0-9_-]*$ && "${DEPLOY_USER:-deploy}" != root && "${DEPLOY_USER:-deploy}" != sweetty ]] ||

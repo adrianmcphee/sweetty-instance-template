@@ -67,5 +67,13 @@ if [[ "${TOPOLOGY:-haproxy}" == haproxy ]]; then
 fi
 code="$(curl --noproxy '*' -sS -m 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:80/)"
 [[ "${code}" == 200 ]] || { echo "HTTP edge returned ${code}" >&2; exit 1; }
+if [[ "${SWEETTY_PROFILE}" == lab ]]; then
+	# A generic HTTP listener can pass a bind check. Require the two decoy
+	# identities without generating a chat, a search or a JT reveal.
+	curl --noproxy '*' -fsS -m 5 http://127.0.0.1:9200/_cluster/health |
+		jq -e '.cluster_name == "archive" and .status == "green"' >/dev/null
+	curl --noproxy '*' -fsS -m 5 http://127.0.0.1:11434/api/tags |
+		jq -e 'any(.models[]; .name == "archive:1999")' >/dev/null
+fi
 echo "Verified ${slot}, firewall, auditd, SSH, HTTP edge and private listeners"
 jq '{version, versions, listeners: [.surface[] | {public_port,protocol,listening}]}' <<<"${overview}"

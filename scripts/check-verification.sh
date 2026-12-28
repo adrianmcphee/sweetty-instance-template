@@ -34,6 +34,8 @@ cat >"${tmp}/curl" <<'STUB'
 case "$*" in
 */dashboard/overview*) cat "${INSTANCE_ENV%/*}/overview";;
 *console/haproxy*) exit 0;;
+*:9200/_cluster/health*) [[ "${FAULT:-}" != index ]] && echo '{"cluster_name":"archive","status":"green"}';;
+*:11434/api/tags*) [[ "${FAULT:-}" != model ]] && echo '{"models":[{"name":"archive:1999"}]}';;
 *) echo 200;;
 esac
 STUB
@@ -50,4 +52,14 @@ if EXPECTED_TAG=v0.0.0 scripts/verify-instance.sh >/dev/null 2>&1; then
 	echo "unexpected success with wrong version" >&2
 	exit 1
 fi
+echo 'SWEETTY_PROFILE=lab' >> "${INSTANCE_ENV}"
+SWEETTY_PROFILE=lab TOPOLOGY=haproxy provision/render-surface.sh config |
+	jq '{surface:[.listeners[] + {listening:true}], version:"v1.2.3"}' >"${tmp}/overview"
+scripts/verify-instance.sh >/dev/null
+for fault in index model 19200 21434; do
+	if FAULT="${fault}" scripts/verify-instance.sh >/dev/null 2>&1; then
+		echo "unexpected lab success with fault ${fault}" >&2
+		exit 1
+	fi
+done
 echo "verification: refused exposed private sockets, invalid boot state and wrong release"
