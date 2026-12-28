@@ -49,7 +49,7 @@ def access():
     address, port = setting(text, "OPERATOR_IP"), setting(text, "ADMIN_SSH_PORT")
     profile, tag = setting(text, "SWEETTY_PROFILE"), setting(text, "RELEASE_TAG")
     if (not re.fullmatch(r"[0-9.]+", address) or not re.fullmatch("[0-9]{1,5}", port)
-            or profile not in ("web", "edge", "infra", "legacy", "ftp", "full")
+            or profile not in ("web", "edge", "infra", "legacy", "ftp", "lab", "full")
             or not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", tag)
             or setting(text, "PORTAL_PORT") != "8888" or setting(text, "DEPLOY_USER") != "deploy"
             or setting(text, "TOPOLOGY") != "haproxy"):
@@ -78,7 +78,7 @@ def generate():
     parser.add_argument("--key", help="path to one OpenSSH public key (.pub)")
     parser.add_argument("--admin-port", type=int, help="override the randomized real SSH port")
     parser.add_argument("--profile", default="random",
-                        choices="random web edge infra legacy ftp full".split())
+                        choices="random web edge infra legacy ftp lab full".split())
     parser.add_argument("--access", action="store_true", help="show saved management settings without creating a VM or file")
     args = parser.parse_args()
     if args.access:
@@ -158,6 +158,7 @@ def generate():
    {client} -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8888:127.0.0.1:8888 deploy@HOST
    Open http://127.0.0.1:8888 and select JT Reveals. Preview the four cards
    without adding any hits. Use the arrow keys or Next. Flip each to its B-side.
+   Choose Fan club and Preview 1999 board. Open Magazines and try the J-14 game.
    Run make access here to recover your SSH and tunnel commands later.
 5. Optional TRL soundcheck after reboot verification. Allow TCP 80 from {address}.
    Open http://HOST/.env.bak in another tab. Click View highlights, Download

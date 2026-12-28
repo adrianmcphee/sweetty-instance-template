@@ -86,6 +86,14 @@ cp before "$out"
 if run >/dev/null 2>&1; then exit 1; fi
 cmp "$out" before
 mv "$out" fixed.yaml
+reject --profile lab --admin-port 9200
+reject --profile lab --admin-port 21434
+run --profile lab --admin-port 61022 > commands
+grep -Fq '22, 80, 9200, 11434' commands
+grep -Fq 'SWEETTY_PROFILE="lab"' "$out"
+access > recovery
+grep -Fq 'lab' recovery
+mv "$out" lab.yaml
 printf '192.0.2.8\nkey.pub\n' | python3 scripts/setup.py > commands
 grep -Eq 'ADMIN_SSH_PORT="[1-9][0-9]{3}"' "$out"
 grep -Eq 'SWEETTY_PROFILE="(web|edge|infra|legacy|ftp)"' "$out"
