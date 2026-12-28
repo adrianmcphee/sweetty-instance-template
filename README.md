@@ -144,7 +144,7 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.32`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.33`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
@@ -373,8 +373,17 @@ metadata responses and checks the private sockets. These reads appear in
 Recon. They do not trigger JT reveals.
 
 In the tunneled dashboard, choose **Fan club** and **Preview 1999 board** to
-read the messages or play the game without sending visitor activity. Open
-`/forum/` on the decoy web server to try a real post. Visitor text is private
+read the messages or play the game without sending visitor activity.
+
+Use `v0.3.33` or later for private invitations on all web profiles. Visitors who
+follow the four backup cards in order see **Old message board** on the last card.
+A return visit across three distinct steps spanning at least two minutes also
+qualifies. The cookie, IP and listener must match. A fresh browser visiting
+`/forum/` directly receives the normal missing-page response. The dashboard
+counts invitations separately from first opens, posts and votes. These signals
+measure engagement and cannot establish whether a visitor is human.
+
+Visitor text is private
 to that browser and source IP on the board. The dashboard, logs and recordings
 can contain that text. Keep them private.
 
@@ -450,7 +459,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.32
+deploy/deploy.sh v0.3.33
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the
