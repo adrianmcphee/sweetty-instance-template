@@ -158,19 +158,22 @@ def generate():
    {client} -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8888:127.0.0.1:8888 deploy@HOST
    Open http://127.0.0.1:8888 and select JT Reveals. Preview the four cards
    without adding any hits. Use the arrow keys or Next. Flip each to its B-side.
-   Choose Fan club and Preview 1999 board. Open Magazines and try the J-14 game.
+   Choose Fan club > Preview 1999 board to visit The Just-Inn. Try Room 131.
    Run make access here to recover your SSH and tunnel commands later.
 5. Optional TRL soundcheck after reboot verification. Allow TCP 80 from {address}.
-   Open http://HOST/.env.bak in another tab. Click View highlights, Download
-   uncompressed, then Request remote control. Each page counts as one reveal.
-   In JT Reveals, select By source. Justin’s backups should read 4/4 for your IP.
-   On the fourth card, choose Old message board in the same browser. In Fan club
-   look for an invitation and a first open. A fresh browser gets a 404 at /forum/.
-   Open Top 10 and select JT reveals. Pick Play highlight to see who is pulling
-   the strings. One IP gets one spot. Latest in JT Reveals has all four hits.
+   In a fresh browser session, open http://HOST/.env then http://HOST/.env.bak
+   in the same tab. Stay on each card for 21 seconds before clicking its link.
+   Side A: View highlights > Download uncompressed > Request remote control > Flip tape
+   Side B: Check the roots > Load next pic > Retry
+   After all eight cards and at least 131 seconds, click ~* Linds *~ in the footer.
+   Check Fan club for an invitation and first open. A fresh browser gets a 404 at /forum/.
+   In JT Reveals, select By source and look for 4/4 for your IP. Try Play highlight
+   in Justin’s Top 10. The live test adds real events to this sensor.
 6. When ready, open only these {profile} decoy TCP ports to public traffic:
    {", ".join(ports)}
-   Check that TCP 22 now reaches the decoy. Keep TCP {port} restricted to {address}.""")
+   Check that TCP 22 now reaches the decoy. Keep TCP {port} restricted to {address}.
+   For the SSH or Telnet edition of The Just-Inn, see "The Just-Inn on the web
+   and terminal" in README.md. Only use throwaway credentials on decoy ports.""")
     if not identity:
         print("If the matching key is outside your SSH agent, add -i <private-key> to each SSH command.")
 

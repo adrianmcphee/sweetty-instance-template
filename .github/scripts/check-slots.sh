@@ -8,6 +8,30 @@ tag="$(sed -n 's/^ *RELEASE_TAG="\(v[0-9.]*\)"$/\1/p' cloud-init/user-data.yaml)
 asset="sweetty_${tag#v}_linux_amd64.tar.gz"
 base="https://github.com/adrianmcphee/sweetty/releases/download/${tag}"
 work="$(mktemp -d)"
+# The VM runs the pinned checkout, which may have a different manifest
+# from this working tree. Verify both architectures before testing a slot.
+pin="$(sed -n 's/^ *PROVISION_SHA="\([a-f0-9]*\)"$/\1/p' cloud-init/user-data.yaml)"
+repo="$(sed -n 's/^ *PROVISION_REPO="\([^"]*\)"$/\1/p' cloud-init/user-data.yaml)"
+runtime="$(sed -n 's/^ *SLOTDEPLOY_VERSION="\(v[0-9.]*\)"$/\1/p' cloud-init/user-data.yaml)"
+[[ "$pin" =~ ^[a-f0-9]{40}$ && "$runtime" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+[[ "$repo" =~ ^https://github\.com/[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+\.git$ ]]
+git init --quiet --bare "$work/provision"
+git -C "$work/provision" fetch --quiet --depth 1 "$repo" "$pin"
+git -C "$work/provision" show "$pin:deploy/pins.sha256" > "$work/boot.sha256"
+digest() {
+	awk -v name="$1" '$2 == name || $2 == "./" name { if (NF != 2 || ++n != 1) exit 1; print $1 }
+		END { if (n != 1) exit 1 }' "$2"
+}
+for cpu in amd64 arm64; do
+	for file in "sweetty_${tag#v}_linux_${cpu}.tar.gz" "slotdeploy_${runtime#v}_linux_${cpu}"; do
+		deploy/verify-asset.sh --check-pin "$file"
+		expected="$(digest "$file" deploy/pins.sha256)"
+		if ! actual="$(digest "$file" "$work/boot.sha256")" || [[ "$actual" != "$expected" ]]; then
+			echo "Missing or inconsistent checksum at $pin for $file" >&2
+			exit 1
+		fi
+	done
+done
 for file in "${asset}" checksums.txt; do
 	curl -fsSL --retry 3 "${base}/${file}" -o "${work}/${file}"
 done
@@ -41,6 +65,9 @@ for slot in blue green; do
 		jq -e --arg tag "${tag}" --slurpfile config "${work}/config.json" '
 			.version == $tag and (.surface | length) == ($config[0].listeners | length)
 			and all(.surface[]; .listening == true)'
+	sudo nsenter --target "${pid}" --net curl --noproxy '*' -fsS --max-time 5 \
+		http://127.0.0.1:8888/dashboard/fanclub/preview |
+	    grep -F 'The Just-Inn' >/dev/null
 	systemctl is-active --quiet "${unit}"
 	sudo systemctl stop "${unit}"
 	trap - EXIT

@@ -5,6 +5,13 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 mkdir -p "${tmp}"/{cloud-init,scripts,provision,deploy}
+# Manual provisioning and the wizard must install the same release.
+for field in RELEASE_TAG SLOTDEPLOY_VERSION; do
+    value="$(grep "^${field}=" sweetty.instance.env.example)"
+    grep -Fxq "      ${value}" cloud-init/user-data.yaml
+done
+release="$(sed -n 's/^RELEASE_TAG="\(v[0-9.]*\)"$/\1/p' sweetty.instance.env.example)"
+[[ -n "${release}" ]]
 cp deploy/pins.sha256 deploy/verify-asset.sh "${tmp}/deploy/"
 cp scripts/setup.py "${tmp}/scripts/"
 cp cloud-init/user-data.yaml "${tmp}/cloud-init/"
@@ -44,14 +51,21 @@ cat key.pub key.pub > two.pub
 reject --key two.pub
 run --profile full --admin-port 61022 > commands
 grep -Fq 'ssh -i key -p 61022' commands
-grep -Fq 'make verify EXPECTED_TAG=' commands
+grep -Fq "make verify EXPECTED_TAG=${release}" commands
+grep -Fq "RELEASE_TAG=\"${release}\"" "$out"
 grep -Fq 'JT Reveals' commands
 grep -Fq 'B-side' commands
 grep -Fq 'Top 10' commands
 grep -Fq 'make access' commands
 grep -Fq '4/4 for your IP' commands
 grep -Fq 'Request remote control' commands
-grep -Fq 'Old message board in the same browser' commands
+grep -Fq 'http://HOST/.env then http://HOST/.env.bak' commands
+grep -Fq '21 seconds' commands
+grep -Fq 'Flip tape' commands
+grep -Fq 'Check the roots > Load next pic > Retry' commands
+grep -Fq 'at least 131 seconds' commands
+grep -Fq '~* Linds *~' commands
+grep -Fq 'The Just-Inn' commands
 grep -Fq 'A fresh browser gets a 404 at /forum/' commands
 grep -Fq 'without adding any hits' commands
 grep -Fq 'Allow TCP 80 from 192.0.2.7' commands
@@ -64,6 +78,7 @@ if grep -Eq 'omitted-comment|REPLACE_WITH_|PRIVATE KEY' "$out"; then exit 1; fi
 python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).stat().st_mode & 0o777 == 0o600' "$out"
 cp "$out" before
 access > recovery
+grep -Fq "Original release ${release}" recovery
 grep -Fq 'ssh -p 61022 deploy@HOST' recovery
 grep -Fq '127.0.0.1:8888:127.0.0.1:8888' recovery
 grep -Fq "$(ssh-keygen -lf key.pub | awk '{print $2}')" recovery

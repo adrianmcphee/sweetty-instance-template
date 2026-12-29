@@ -40,14 +40,26 @@ slotdeploy before it writes a file.
 the four fan club cards using the arrow keys or **Next**. Select **B-side**
 to see the alternate editions, including the 56K download. Previews add no hits.
 
-For a real browser test after verifying the reboot, allow your own IP to
-reach decoy TCP 80. Open `http://HOST/.env.bak` in a second tab. Choose
-**View highlights**, **Download uncompressed**, then **Request remote control**.
-Each page counts as a hit. In **JT Reveals**, choose **By source** to check
-your IP reached **4/4**. A run in order within ten minutes also shows the elapsed
-time. In **Latest**, open **Replay** on the last hit to see who is pulling
-the strings. **Transcript** shows the request. In **Live feed**,
-select **JT** and **Follow** on your row to watch new visits arrive.
+**Check in at The Just-Inn.** Choose **Fan club** and **Preview 1999 board**
+to read Lindsey’s guestbook, browse the poster trades or try the J-14 game.
+This private preview skips the wait and leaves the activity counters alone.
+
+For a live test after reboot verification, allow only your own IP to reach
+decoy TCP 80. The test creates real events. In a fresh browser session open
+`http://HOST/.env`, then open the listed `http://HOST/.env.bak` in the same
+tab. Keep cookies enabled and spend 21 seconds on each card before clicking.
+
+| Tape | Follow these links in order |
+| --- | --- |
+| Side A | View highlights → Download uncompressed → Request remote control → Flip tape |
+| Side B | Check the roots → Load next pic → Retry |
+
+On the eighth card, click **~* Linds *~** in the footer to check in. If you
+rushed the tape, use **Rewind** and take another lap. In **Fan club**, check
+the invitation and first open separately. In **JT Reveals**, choose **By
+source** and look for **4/4** for your IP. This tracks the four backup steps
+across both sides. Choose **Replay** on a hit to watch it or **Transcript**
+to read the request. In **Live feed**, select **JT** and **Follow** on your row.
 
 **Catch up the next morning.** Open **Justin’s Top 10** and select **Yesterday**
 for the previous UTC day. Each IP gets one pick per chart. Choose **JT reveals**,
@@ -144,7 +156,7 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.33`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.34`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
@@ -373,27 +385,41 @@ the same. `infra` exposes MySQL, Docker, and Redis, `legacy` exposes ADB, and `f
 combines the classic services for a test or demo sensor.
 
 Run `python3 scripts/setup.py --profile lab` for the opt-in archive. Use SweeTTY
-`v0.3.32` or later. This profile exposes fake SSH on 22, WordPress with the
-Just Justin forum on 80, a simulated Elasticsearch archive on 9200 and a
+`v0.3.32` or later for the lab services and `v0.3.34` or later for The Just-Inn.
+This profile exposes fake SSH on 22, WordPress on 80, a simulated Elasticsearch archive on 9200 and a
 simulated Ollama endpoint on 11434. Neither API connects to a real service.
 The other profiles leave those two ports closed. Verification reads the two
 metadata responses and checks the private sockets. These reads appear in
 Recon. They do not trigger JT reveals.
 
-In the tunneled dashboard, choose **Fan club** and **Preview 1999 board** to
-read the messages or play the game without sending visitor activity.
+### The Just-Inn on the web and terminal
 
-Use `v0.3.33` or later for private invitations on all web profiles. Visitors who
-follow the four backup cards in order see **Old message board** on the last card.
-A return visit across three distinct steps spanning at least two minutes also
-qualifies. The cookie, IP and listener must match. A fresh browser visiting
-`/forum/` directly receives the normal missing-page response. The dashboard
-counts invitations separately from first opens, posts and votes. These signals
-measure engagement and cannot establish whether a visitor is human.
+The web invitation belongs to one browser cookie, source IP and listener.
+The first card starts the clock. Admission takes all eight editions, three
+readings on changing steps spaced at least 20 seconds apart and a move to
+step four at least 131 seconds after the first card. A reload cannot do it.
+A fresh browser visiting `/forum/` gets the normal missing-page response.
+The [soundcheck](#quick-start) walks through the tape.
 
-Visitor text is private
-to that browser and source IP on the board. The dashboard, logs and recordings
-can contain that text. Keep them private.
+An interactive SSH session on decoy port 22, or Telnet on a profile that
+offers it, can earn a separate invitation. Use only throwaway credentials
+for testing. In the simulated backup shell read two different original bait
+images in separate commands at least 20 seconds apart. After 131 seconds
+from login, check the next prompt for mail. Read `/var/mail/root` and use
+the listed command inside that shell. It opens a simulated console locally.
+
+Choose **M** for messages, **G** for the guestbook and **R** to reply.
+Choose **A** to print Justin’s ASCII poster with your initial in the heart.
+**K** opens the room key after one post and **P** reveals another portrait
+after three. Redial in the same backup shell to keep the conversation.
+Leaving that shell ends the visit.
+
+The **Fan club** view shows invitations, first opens and visitor actions
+with protocol labels, search and replay. These events measure engagement.
+A script can earn a visit too. Other visitors cannot see a reader’s posts.
+The dashboard, logs and recordings can contain visitor text. Keep them private.
+
+### Profile compatibility
 
 A profile only serves what the pinned `RELEASE_TAG` binary implements. mysql,
 docker, redis, and adb landed after `v0.3.20`; pinning an older release with a
@@ -467,7 +493,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.33
+deploy/deploy.sh v0.3.34
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the
