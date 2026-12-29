@@ -27,13 +27,28 @@ fi
 for unit in "${units[@]}"; do
 	systemctl is-active --quiet "${unit}" || { echo "inactive: ${unit}" >&2; exit 1; }
 done
+# A running daemon or a runtime-only enablement cannot guarantee reboot access.
+enabled_at_boot() {
+	local state
+	state="$(systemctl is-enabled "$1" 2>/dev/null)" && [[ "${state}" == enabled ]]
+}
+if ! enabled_at_boot ssh.service && ! enabled_at_boot ssh.socket; then
+	echo "Neither ssh.service nor ssh.socket is enabled at boot" >&2
+	exit 1
+fi
 for unit in "${boot[@]}"; do
-	systemctl is-enabled --quiet "${unit}" || { echo "disabled at boot: ${unit}" >&2; exit 1; }
+	enabled_at_boot "${unit}" || { echo "disabled at boot: ${unit}" >&2; exit 1; }
 done
 sudo -n /usr/local/sbin/sweetty-check-guards ||
-	{ echo "Active firewall and audit verification failed" >&2; exit 1; }
-bound() {
-	ss -H -ltn "sport = :$1" | grep -q . || { echo "missing listener on $1" >&2; exit 1; }
+	{ echo "SSH policy, firewall or audit verification failed" >&2; exit 1; }
+# Public and management ports need a non-loopback IPv4 or wildcard
+# listener. A local HTTP probe alone also succeeds against loopback.
+external_listener() {
+	ss -H -ltn "sport = :$1" | awk -v port="$1" '
+		$4 == "*:" port { found=1 }
+		$4 ~ /^[0-9.]+:/ && $4 !~ /^127[.]/ && $4 ~ (":" port "$") { found=1 }
+		END { exit !found }
+	' || { echo "missing non-loopback listener on $1" >&2; exit 1; }
 }
 private_listener() {
 	# Check every matching socket. A successful local request cannot prove
@@ -43,7 +58,7 @@ private_listener() {
 		END { exit (NR == 0 || bad) }
 	' || { echo "expected loopback-only listener on $1" >&2; exit 1; }
 }
-bound "${ADMIN_SSH_PORT}"
+external_listener "${ADMIN_SSH_PORT}"
 private_listener "${PORTAL_PORT:-8888}"
 if [[ "${TOPOLOGY:-haproxy}" == haproxy ]]; then
 	private_listener 19000
@@ -52,7 +67,7 @@ if [[ "${TOPOLOGY:-haproxy}" == haproxy ]]; then
 fi
 expected="$("${root}/provision/render-surface.sh" config)"
 ports="$("${root}/provision/render-surface.sh" ports)"
-for p in ${ports}; do bound "${p}"; done
+for p in ${ports}; do external_listener "${p}"; done
 # HAProxy alone can bind a public port. Check each backend via the process's
 # own bind results, matching the expected port, protocol and public mapping.
 portal="http://127.0.0.1:${PORTAL_PORT:-8888}/dashboard"

@@ -311,17 +311,16 @@ PasswordAuthentication no
 KbdInteractiveAuthentication no
 X11Forwarding no
 AllowAgentForwarding no
+AllowStreamLocalForwarding no
 AllowTcpForwarding local
 PermitOpen 127.0.0.1:${PORTAL_PORT:-8888}
 EOF
 install -d -m 0755 /run/sshd
 sshd -t
-effective="$(sshd -T)"
-[[ "$(awk '$1 == "port" {print $2}' <<<"${effective}")" == "${ADMIN_SSH_PORT}" ]] ||
-	{ echo "unexpected effective sshd port(s); refusing cutover" >&2; exit 1; }
-for setting in "authenticationmethods publickey" "allowusers ${DEPLOY_USER}" "permitrootlogin no" "passwordauthentication no" "permitopen 127.0.0.1:${PORTAL_PORT:-8888}"; do
-	grep -Fxq "${setting}" <<<"${effective}" || { echo "unexpected effective sshd setting: ${setting}" >&2; exit 1; }
-done
+install -d -o root -g root -m 0700 /etc/sweetty
+install -m 0600 -o root -g root /etc/ssh/sshd_config.d/00-sweetty.conf /etc/sweetty/management-ssh
+install -m 0755 -o root -g root "${SCRIPT_DIR}/check-ssh.sh" /usr/local/sbin/sweetty-check-ssh
+/usr/local/sbin/sweetty-check-ssh
 echo "sshd will listen on ${ADMIN_SSH_PORT}. If you are connected over port 22,"
 echo "reconnect on ${ADMIN_SSH_PORT} after this script restarts sshd."
 
@@ -355,7 +354,6 @@ systemctl enable --now nftables
 nft -f /etc/nftables.conf
 # Save the kernel representation immediately after loading the validated file.
 # Exclude changing counters and dynamic flood-tracking set members.
-install -d -o root -g root -m 0700 /etc/sweetty
 baseline="$(mktemp /etc/sweetty/active-firewall.XXXXXXXX)"
 LC_ALL=C nft --numeric --stateless --terse list table inet sweetty >"${baseline}"
 test -s "${baseline}"

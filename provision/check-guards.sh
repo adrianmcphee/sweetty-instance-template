@@ -4,6 +4,7 @@ set -euo pipefail
 export PATH=/usr/sbin:/usr/bin:/sbin:/bin LC_ALL=C
 cd /
 [[ $# == 0 ]] || exit 2
+/usr/local/sbin/sweetty-check-ssh
 if ! nft --numeric --stateless --terse list table inet sweetty |
 	cmp -s /etc/sweetty/active-firewall -; then
 	echo "Live nftables policy differs from provisioning or cannot be read. Check the console." >&2

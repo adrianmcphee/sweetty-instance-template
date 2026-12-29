@@ -11,9 +11,19 @@ SWEETTY_PROFILE=web TOPOLOGY=haproxy provision/render-surface.sh config |
 	jq '{surface:[.listeners[] + {listening:true}], version:"v1.2.3"}' >"${tmp}/overview"
 cat >"${tmp}/systemctl" <<'STUB'
 #!/usr/bin/env bash
+if [[ "$1" == is-enabled && "$2" != --quiet ]]; then
+	case "$2" in
+	sweetty-hapwatch.service) [[ "${FAULT:-}" != watcher ]] || exit 1 ;;
+	ssh.service) [[ "${FAULT:-}" == service-only ]] || exit 1 ;;
+	ssh.socket)
+		[[ "${FAULT:-}" != no-ssh-boot && "${FAULT:-}" != service-only ]] || exit 1
+		if [[ "${FAULT:-}" == runtime ]]; then echo enabled-runtime; exit 0; fi ;;
+	esac
+	echo enabled
+	exit 0
+fi
 case "$3" in
 sweetty-blue.service) [[ "${FAULT:-}" == standby && "$1" == is-enabled ]];;
-sweetty-hapwatch.service) [[ "${FAULT:-}" != watcher || "$1" != is-enabled ]];;
 auditd) [[ "${FAULT:-}" != audit ]];;
 *) exit 0;;
 esac
@@ -26,7 +36,16 @@ chmod +x "${tmp}/sudo"
 cat >"${tmp}/ss" <<'STUB'
 #!/usr/bin/env bash
 port="${3##*:}"
-echo "LISTEN 0 128 127.0.0.1:$port 0.0.0.0:*"
+case "$port" in
+61022|22|80|443|8080|9200|11434)
+	addr="0.0.0.0"
+	if [[ "${FAULT:-}" == wildcard ]]; then addr="*"; fi
+	if [[ "${FAULT:-}" == "local-$port" ]]; then addr="127.0.0.1"; fi
+	if [[ "${FAULT:-}" == "v6-local-$port" ]]; then addr="[::1]"; fi
+	;;
+*) addr="127.0.0.1" ;;
+esac
+echo "LISTEN 0 128 $addr:$port 0.0.0.0:*"
 if [[ "${FAULT:-}" == "$port" ]]; then echo "LISTEN 0 128 [::]:$port [::]:*"; fi
 STUB
 cat >"${tmp}/curl" <<'STUB'
@@ -42,7 +61,9 @@ STUB
 chmod +x "${tmp}/systemctl" "${tmp}/ss" "${tmp}/curl"
 export PATH="${tmp}:${PATH}"
 scripts/verify-instance.sh >/dev/null
-for fault in standby watcher audit guards 8888 19000 10022 10080; do
+FAULT=service-only scripts/verify-instance.sh >/dev/null
+FAULT=wildcard scripts/verify-instance.sh >/dev/null
+for fault in standby watcher audit guards 8888 19000 10022 10080 local-61022 local-22 v6-local-80 no-ssh-boot runtime; do
 	if FAULT="${fault}" scripts/verify-instance.sh >/dev/null 2>&1; then
 		echo "unexpected success with fault ${fault}" >&2
 		exit 1
@@ -62,4 +83,4 @@ for fault in index model 19200 21434; do
 		exit 1
 	fi
 done
-echo "verification: refused exposed private sockets, invalid boot state and wrong release"
+echo "verification: checked public and private sockets, SSH boot paths, unit persistence and release"

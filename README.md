@@ -203,10 +203,18 @@ ssh -p ADMIN_SSH_PORT deploy@HOST 'sudo systemctl reboot'
 ssh -p ADMIN_SSH_PORT deploy@HOST 'cd sweetty-instance-template && make verify'
 ```
 
-Verification checks SSH, the active slot and its boot setting, nftables, all
-expected public sockets and the sensor's own listener results. It also checks
-HTTP through the edge and, when enabled, HAProxy, its stats and the flood
-watcher. Use `make verify EXPECTED_TAG=vX.Y.Z` to require a specific version.
+Verification requires a persistent boot setting for the SSH service or its
+socket and for the active sensor slot. Management and decoy ports must have
+non-loopback listeners. The dashboard, HAProxy stats and proxied backends
+must stay on loopback. A local check cannot confirm your provider firewall.
+Verify a second management login from the operator network.
+
+A root-owned helper compares the global settings from `sshd -T` with the
+management policy saved at provisioning. This covers the allowed user,
+key-only login, port and forwarding restrictions. The SSH tunnel permits
+local TCP forwarding to the dashboard. Agent, X11 and Unix socket forwarding
+are disabled. Verification also checks HTTP through the edge and, when
+enabled, HAProxy, its stats and the flood watcher. Use `make verify EXPECTED_TAG=vX.Y.Z` to require a specific version.
 The root-owned check compares the current SweeTTY firewall table with its
 provisioned copy, ignoring counters and dynamic set members. It also checks
 that kernel auditing is locked and all three SweeTTY audit keys are present.
