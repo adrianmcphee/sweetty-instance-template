@@ -26,6 +26,14 @@ reject() {
 		exit 1
 	fi
 }
+doctor() { python3 scripts/setup.py --doctor "$@"; }
+reject_doctor() {
+	if doctor "$@" > review 2>&1 || grep -Fq 'Local checks passed' review; then
+		echo "unexpected local verification result" >&2
+		exit 1
+	fi
+}
+reject_doctor
 access() { python3 scripts/setup.py --access "$@"; }
 reject_access() {
 	if access "$@" > recovery 2>&1 || grep -Fq 'deploy@HOST' recovery; then
@@ -80,6 +88,29 @@ grep -Fq "$(cut -d' ' -f1,2 key.pub)" "$out"
 if grep -Eq 'omitted-comment|REPLACE_WITH_|PRIVATE KEY' "$out"; then exit 1; fi
 python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).stat().st_mode & 0o777 == 0o600' "$out"
 cp "$out" before
+doctor --key key.pub --operator-ip 192.0.2.7 > review
+grep -Fq "Local checks passed for ${release}" review
+grep -Fq 'management TCP 61022 only from 192.0.2.7' review
+grep -Fq 'decoy TCP 21, 22, 23, 80' review
+if grep -Fq "$(cut -d' ' -f2 key.pub)" review; then exit 1; fi
+ssh-keygen -q -t ed25519 -N '' -f another
+reject_doctor --key another.pub
+reject_doctor --operator-ip 192.0.2.8
+reject_doctor --admin-port 61022
+reject_doctor --access
+cmp before "$out"
+# Never evaluate a saved cloud-init file or pass unknown fields to preflight.
+# shellcheck disable=SC2016
+printf '%s\n' '      EXTRA="$(touch ran)"' >> "$out"
+reject_doctor
+[[ ! -e ran ]]
+sed 's/ssh_pwauth: false/ssh_pwauth: true/' before > "$out"
+reject_doctor
+sed 's/RELEASE_TAG="[^"]*"/RELEASE_TAG="v0.0.0"/' before > "$out"
+reject_doctor
+access > recovery
+grep -Fq 'Original release v0.0.0' recovery
+cat before > "$out"
 access > recovery
 grep -Fq "Original release ${release}" recovery
 grep -Fq 'ssh -p 61022 deploy@HOST' recovery
@@ -89,6 +120,7 @@ if grep -Fq "$(cut -d' ' -f2 key.pub)" recovery; then exit 1; fi
 cmp "$out" before
 reject_access --admin-port 2222
 chmod 0644 "$out"
+reject_doctor
 reject_access
 chmod 0600 "$out"
 sed 's/ADMIN_SSH_PORT="61022"/ADMIN_SSH_PORT="22"/' before > "$out"
@@ -100,6 +132,7 @@ reject_access
 [[ ! -e ran ]]
 rm "$out"
 ln -s ../before "$out"
+reject_doctor
 reject_access
 rm "$out"
 cp before "$out"

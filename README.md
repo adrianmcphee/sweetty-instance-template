@@ -29,6 +29,15 @@ make setup
    verification command. Reboot once and repeat it. Start the printed tunnel and
    open [the dashboard](http://127.0.0.1:8888).
 
+**Before uploading saved user-data**, run `make doctor` in the same checkout.
+It compares the entire file with a fresh render, validates both architecture
+pins and prints the provider ports in opening order. To check for a changed
+management address or key, use
+`python3 scripts/setup.py --doctor --operator-ip YOUR_IP --key ~/.ssh/id_ed25519.pub`.
+This runs offline, never rewrites the file and cannot check your actual
+network or cloud firewall. After a template change, keep the old checkout for
+access recovery and use a fresh checkout for a new VM.
+
 **Lost the terminal output?** Run `make access` in the same checkout. It
 reads the private file and prints the original profile, version, management
 address, deploy key fingerprint and SSH commands. Replace `HOST` and use the

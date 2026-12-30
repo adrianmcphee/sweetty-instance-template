@@ -20,6 +20,10 @@ help: ## Show this help
 setup: ## Generate private cloud-init user-data for a new Ubuntu VM
 	@python3 scripts/setup.py
 
+.PHONY: doctor
+doctor: ## Check saved user-data and deployment pins offline before first boot
+	@python3 scripts/setup.py --doctor
+
 .PHONY: access
 access: ## Recover the SSH and dashboard commands from your local setup
 	@python3 scripts/setup.py --access
