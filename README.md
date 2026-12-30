@@ -29,6 +29,21 @@ make setup
    verification command. Reboot once and repeat it. Start the printed tunnel and
    open [the dashboard](http://127.0.0.1:8888).
 
+**First boot taking a while?** Ubuntu can spend several minutes downloading
+updates or rebuilding the boot image. Leave the VM running and keep the
+provider firewall closed to decoy traffic. Follow the provider console or
+read `/var/log/cloud-init-output.log` from that console.
+
+| Last message | What to expect |
+| --- | --- |
+| `bootstrap: preflight and provision` or `=== Packages ===` | Ubuntu updates, service setup and firewall configuration. Package output can pause during `update-initramfs`. |
+| `bootstrap: deploy` | The deploy account verifies the pinned archive and starts the first slot. |
+| `bootstrap: verify` | Wait for the listener, service and management checks to finish. |
+| `bootstrap: complete` | Check the host key, verify over management SSH, reboot and verify again. |
+
+If cloud-init finishes without `bootstrap: complete`, keep the decoys closed.
+Check the first failed step in the log before continuing.
+
 **Before uploading saved user-data**, run `make doctor` in the same checkout.
 It compares the entire file with a fresh render, validates both architecture
 pins and prints the provider ports in opening order. To check for a changed

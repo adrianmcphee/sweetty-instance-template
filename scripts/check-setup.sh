@@ -41,6 +41,24 @@ reject_access() {
 		exit 1
 	fi
 }
+# Every setup path must agree with the actual listener list. In particular,
+# the random choice must stay fixed when the operator comes back tomorrow.
+check_saved_profile() {
+	local profile="$1" address="$2" port="$3" ports
+	ports="$(SWEETTY_PROFILE="$profile" TOPOLOGY=haproxy provision/render-surface.sh ports)"
+	grep -Fxq "      SWEETTY_PROFILE=\"$profile\"" "$out"
+	grep -Fxq "   ${ports// /, }" commands
+	grep -Fq "Allow management TCP $port only from $address." commands
+	cp "$out" snapshot
+	doctor --key key.pub --operator-ip "$address" > review
+	grep -Fxq "Local checks passed for ${release} · $profile" review
+	grep -Fxq "Before boot allow management TCP $port only from $address." review
+	grep -Fxq "After reboot verification open decoy TCP ${ports// /, }." review
+	access > recovery
+	grep -Fxq "Original release ${release} · $profile · management from $address" recovery
+	grep -Fxq "ssh -p $port deploy@HOST" recovery
+	cmp "$out" snapshot
+}
 reject_access
 cp deploy/pins.sha256 pins
 grep -v 'linux_arm64' pins > deploy/pins.sha256
@@ -90,7 +108,7 @@ grep -Fq "$(cut -d' ' -f1,2 key.pub)" "$out"
 if grep -Eq 'omitted-comment|REPLACE_WITH_|PRIVATE KEY' "$out"; then exit 1; fi
 python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).stat().st_mode & 0o777 == 0o600' "$out"
 cp "$out" before
-doctor --key key.pub --operator-ip 192.0.2.7 > review
+check_saved_profile full 192.0.2.7 61022
 grep -Fq "Local checks passed for ${release}" review
 grep -Fq 'management TCP 61022 only from 192.0.2.7' review
 grep -Fq 'decoy TCP 21, 22, 23, 80' review
@@ -143,17 +161,17 @@ cmp "$out" before
 mv "$out" fixed.yaml
 reject --profile lab --admin-port 9200
 reject --profile lab --admin-port 21434
-run --profile lab --admin-port 61022 > commands
-grep -Fq '22, 80, 9200, 11434' commands
-grep -Fq 'SWEETTY_PROFILE="lab"' "$out"
-access > recovery
-grep -Fq 'lab' recovery
-mv "$out" lab.yaml
+for profile in web edge infra legacy ftp lab; do
+	run --profile "$profile" --admin-port 61022 > commands
+	check_saved_profile "$profile" 192.0.2.7 61022
+	if [[ "$profile" == lab ]]; then
+		grep -Fxq '   22, 80, 9200, 11434' commands
+	fi
+	mv "$out" "$profile.yaml"
+done
 printf '192.0.2.8\nkey.pub\n' | python3 scripts/setup.py > commands
-grep -Eq 'ADMIN_SSH_PORT="[1-9][0-9]{3}"' "$out"
-grep -Eq 'SWEETTY_PROFILE="(web|edge|infra|legacy|ftp)"' "$out"
-access > recovery
+port="$(sed -n 's/^ *ADMIN_SSH_PORT="\([0-9]*\)"$/\1/p' "$out")"
 profile="$(sed -n 's/^ *SWEETTY_PROFILE="\([a-z]*\)"$/\1/p' "$out")"
-ports="$(SWEETTY_PROFILE="$profile" provision/render-surface.sh ports)"
-grep -Fq "${ports// /, }" commands
-echo "setup: guided and explicit input, permissions, rejection and overwrite checks passed"
+[[ "$port" =~ ^[1-9][0-9]{3}$ && "$profile" =~ ^(web|edge|infra|legacy|ftp)$ ]]
+check_saved_profile "$profile" 192.0.2.8 "$port"
+echo "setup: all profiles, guided input, recovery, permissions, rejection and overwrite checks passed"
