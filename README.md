@@ -65,13 +65,18 @@ tab. Keep cookies enabled and spend 21 seconds on each card before clicking.
 
 On the eighth card, click **~* Linds *~** on the yellow note above **Rewind**.
 If you rushed the tape, use **Rewind** and take another lap. Sign the guestbook
-with a made-up name and mention the last 10 mins of the tape. Give Lindsey 45
-seconds, then open the thread again. Keep personal details out of the log.
+with a made-up name and mention the last 10 mins of the tape. Wait 45 seconds,
+then click **Front Desk**. Under **u got mail!!**, follow the link to read the
+reply. Each link takes you to one unread answer. Keep personal details out of
+the log.
 
 In **Fan club**, compare web and terminal visits from the first two reveals
 through invitations, first opens, first posts and returns to an answered
-thread. Leaving a tab open adds no return. Each stage counts once per private
-reader or backup shell. Partial logs can omit stages. In **Sources**, select
+thread. Leaving a tab open or seeing a mail notice adds no return. Click
+**Came back** for the latest visits to answered threads. Open a source or
+replay a visit. Each stage counts once per private reader or backup shell.
+The list keeps up to 48 entries per stage and route. Partial logs can omit
+stages. In **Sources**, select
 **Board activity** or **Changed pace** and open an address to compare visits.
 Active time estimates gaps between actions. Activity, even a change in pace,
 cannot identify who is typing.
@@ -176,7 +181,7 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.35`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.36`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
@@ -428,7 +433,9 @@ images in separate commands at least 20 seconds apart. After 131 seconds
 from login, check the next prompt for mail. Read `/var/mail/root` and use
 the listed command inside that shell. It opens a simulated console locally.
 
-Choose **M** for messages, **G** for the guestbook and **R** to reply.
+Choose a message by number, **G** for the guestbook and **R** to reply.
+After 45 seconds press **B** for the board. When **U got [M]ail!!** appears,
+press **M** to jump to the unread reply.
 Choose **A** to print Justin’s ASCII poster with your initial in the heart.
 **K** opens the room key after one post and **P** reveals another portrait
 after three. Redial in the same backup shell to keep the conversation.
@@ -513,7 +520,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.35
+deploy/deploy.sh v0.3.36
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the

@@ -65,9 +65,17 @@ for slot in blue green; do
 		jq -e --arg tag "${tag}" --slurpfile config "${work}/config.json" '
 			.version == $tag and (.surface | length) == ($config[0].listeners | length)
 			and all(.surface[]; .listening == true)'
+	preview="$(sudo nsenter --target "${pid}" --net curl --noproxy '*' -fsS --max-time 5 \
+		http://127.0.0.1:8888/dashboard/fanclub/preview)"
+	grep -Fq 'The Just-Inn' <<< "$preview"
+	grep -Fq 'data:image/jpeg;base64,' <<< "$preview"
+	if grep -Fq '?photo=' <<< "$preview"; then
+		echo 'Unexpected separate board photo request' >&2
+		exit 1
+	fi
 	sudo nsenter --target "${pid}" --net curl --noproxy '*' -fsS --max-time 5 \
-		http://127.0.0.1:8888/dashboard/fanclub/preview |
-	    grep -F 'The Just-Inn' >/dev/null
+		'http://127.0.0.1:8888/dashboard/fanclub?route=console&stage=returned' |
+		jq -e '.console.returned == 0 and (.recent | length) == 0'
 	sudo nsenter --target "${pid}" --net curl --noproxy '*' -fsS --max-time 5 \
 		http://127.0.0.1:8888/dashboard/fanclub |
 		jq -e '[.web, .console] | all(.[]; [.first, .next, .invited, .opened, .posted, .returned] | all(.[]; . == 0))'

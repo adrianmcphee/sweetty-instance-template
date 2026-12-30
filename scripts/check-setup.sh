@@ -73,7 +73,9 @@ grep -Fq 'Flip tape' commands
 grep -Fq 'Check the roots > Load next pic > Retry' commands
 grep -Fq 'at least 131 seconds' commands
 grep -Fq '~* Linds *~ on the yellow note' commands
-grep -Fq 'Reopen the thread after 45 seconds' commands
+grep -Fq 'Wait 45 seconds, then click Front Desk' commands
+grep -Fq 'u got mail!!' commands
+grep -Fq 'Click Came back, then Replay' commands
 grep -Fq 'Posted and Came back in Fan club' commands
 grep -Fq 'Changed pace in Sources' commands
 grep -Fq 'The Just-Inn' commands
