@@ -54,10 +54,21 @@ tab. Keep cookies enabled and spend 21 seconds on each card before clicking.
 | Side A | View highlights → Download uncompressed → Request remote control → Flip tape |
 | Side B | Check the roots → Load next pic → Retry |
 
-On the eighth card, click **~* Linds *~** in the footer to check in. If you
-rushed the tape, use **Rewind** and take another lap. In **Fan club**, check
-the invitation and first open separately. In **JT Reveals**, choose **By
-source** and look for **4/4** for your IP. This tracks the four backup steps
+On the eighth card, click **~* Linds *~** on the yellow note above **Rewind**.
+If you rushed the tape, use **Rewind** and take another lap. Sign the guestbook
+with a made-up name and mention the last 10 mins of the tape. Give Lindsey 45
+seconds, then open the thread again. Keep personal details out of the log.
+
+In **Fan club**, compare web and terminal visits from the first two reveals
+through invitations, first opens, first posts and returns to an answered
+thread. Leaving a tab open adds no return. Each stage counts once per private
+reader or backup shell. Partial logs can omit stages. In **Sources**, select
+**Board activity** or **Changed pace** and open an address to compare visits.
+Active time estimates gaps between actions. Activity, even a change in pace,
+cannot identify who is typing.
+
+In **JT Reveals**, choose **By source** and look for **4/4** for your IP.
+This tracks the four backup steps
 across both sides. Choose **Replay** on a hit to watch it or **Transcript**
 to read the request. In **Live feed**, select **JT** and **Follow** on your row.
 
@@ -156,7 +167,7 @@ create the VM and never SSH in to set it up.
 1. Copy `sweetty.instance.env.example` to `sweetty.instance.env` and fill in
    `OPERATOR_IP` and `RELEASE_TAG` (a published
    [sweetty release](https://github.com/adrianmcphee/sweetty/releases), e.g.
-   `v0.3.34`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
+   `v0.3.35`). Leave `SWEETTY_PROFILE="random"` for a per-instance service
    surface, leave `TOPOLOGY="haproxy"`, and leave `ADMIN_SSH_PORT` **empty** so
    real SSH lands on a per-instance random port (no fleet-wide tell). The chosen
    profile, chosen port, and exact login + tunnel commands are written back during
@@ -385,7 +396,7 @@ the same. `infra` exposes MySQL, Docker, and Redis, `legacy` exposes ADB, and `f
 combines the classic services for a test or demo sensor.
 
 Run `python3 scripts/setup.py --profile lab` for the opt-in archive. Use SweeTTY
-`v0.3.32` or later for the lab services and `v0.3.34` or later for The Just-Inn.
+`v0.3.32` or later for the lab services and `v0.3.35` or later for The Just-Inn visitor counts.
 This profile exposes fake SSH on 22, WordPress on 80, a simulated Elasticsearch archive on 9200 and a
 simulated Ollama endpoint on 11434. Neither API connects to a real service.
 The other profiles leave those two ports closed. Verification reads the two
@@ -493,7 +504,7 @@ on the host as the `deploy` user (it uses the narrow sudo grants provisioning se
 up), or from CI holding the deploy key.
 
 ```bash
-deploy/deploy.sh v0.3.34
+deploy/deploy.sh v0.3.35
 ```
 
 This pulls `sweetty_<ver>_linux_<arch>.tar.gz` and `checksums.txt` from the

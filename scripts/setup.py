@@ -165,7 +165,10 @@ def generate():
    in the same tab. Stay on each card for 21 seconds before clicking its link.
    Side A: View highlights > Download uncompressed > Request remote control > Flip tape
    Side B: Check the roots > Load next pic > Retry
-   After all eight cards and at least 131 seconds, click ~* Linds *~ in the footer.
+   After all eight cards and at least 131 seconds, look above Rewind.
+   Click ~* Linds *~ on the yellow note. Use a made-up guestbook name.
+   Mention the last 10 mins of the tape. Reopen the thread after 45 seconds.
+   Look for Posted and Came back in Fan club. Try Changed pace in Sources.
    Check Fan club for an invitation and first open. A fresh browser gets a 404 at /forum/.
    In JT Reveals, select By source and look for 4/4 for your IP. Try Play highlight
    in Justin’s Top 10. The live test adds real events to this sensor.

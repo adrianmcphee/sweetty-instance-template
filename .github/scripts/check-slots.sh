@@ -68,6 +68,9 @@ for slot in blue green; do
 	sudo nsenter --target "${pid}" --net curl --noproxy '*' -fsS --max-time 5 \
 		http://127.0.0.1:8888/dashboard/fanclub/preview |
 	    grep -F 'The Just-Inn' >/dev/null
+	sudo nsenter --target "${pid}" --net curl --noproxy '*' -fsS --max-time 5 \
+		http://127.0.0.1:8888/dashboard/fanclub |
+		jq -e '[.web, .console] | all(.[]; [.first, .next, .invited, .opened, .posted, .returned] | all(.[]; . == 0))'
 	systemctl is-active --quiet "${unit}"
 	sudo systemctl stop "${unit}"
 	trap - EXIT

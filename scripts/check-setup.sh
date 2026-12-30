@@ -64,7 +64,10 @@ grep -Fq '21 seconds' commands
 grep -Fq 'Flip tape' commands
 grep -Fq 'Check the roots > Load next pic > Retry' commands
 grep -Fq 'at least 131 seconds' commands
-grep -Fq '~* Linds *~' commands
+grep -Fq '~* Linds *~ on the yellow note' commands
+grep -Fq 'Reopen the thread after 45 seconds' commands
+grep -Fq 'Posted and Came back in Fan club' commands
+grep -Fq 'Changed pace in Sources' commands
 grep -Fq 'The Just-Inn' commands
 grep -Fq 'A fresh browser gets a 404 at /forum/' commands
 grep -Fq 'without adding any hits' commands
